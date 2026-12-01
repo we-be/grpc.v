@@ -66,7 +66,7 @@ pub fn (e StatusError) msg() string {
 
 // grpc-message decoding (spec "Percent-Encoded"): %XX byte sequences,
 // malformed ones pass through untouched
-pub fn percent_decode(s string) string {
+fn percent_decode(s string) string {
 	mut out := []u8{cap: s.len}
 	mut i := 0
 	for i < s.len {
@@ -101,7 +101,7 @@ fn hex_val(c u8) int {
 // percent_encode is the inverse used when a server writes grpc-message:
 // printable ASCII (0x20..0x7E) passes through except `%`; every other byte
 // becomes %XX with uppercase hex, matching what percent_decode reverses.
-pub fn percent_encode(s string) string {
+fn percent_encode(s string) string {
 	mut out := []u8{cap: s.len}
 	for i in 0 .. s.len {
 		c := s[i]

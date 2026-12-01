@@ -13,6 +13,14 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
+## [Unreleased]
+
+### Removed
+- **`percent_encode` and `percent_decode` are no longer public.** They are
+  the `grpc-message` codec the client and `GrpcServer` apply themselves;
+  nothing outside the module calls them, so they leave the 1.0 surface
+  (Gate 4 review).
+
 ## [0.4.0] - 2026-11-16
 
 ### Added
