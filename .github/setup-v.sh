@@ -7,9 +7,9 @@
 # Here every input is a commit: V from .v-version (proven to be on vlang/v
 # master), its bootstrap C source from the vc commit in vc-version (the
 # snapshot published just before the pin; update both together), and the
-# runner's own C compiler in place of tcc. Without the tcc bundle there is
-# no prebuilt libgc, so V builds its collector from source
-# (-d use_bundled_libgc); VFLAGS carries that to every later `v` call.
+# runner's own C compiler in place of tcc. The tcc bundle is also where V's
+# prebuilt collector comes from, so the collector is built from V's source
+# here and installed where the bundle would have put it.
 #
 # usage: setup-v.sh [dir]
 set -eu
@@ -63,12 +63,29 @@ for c in "$vroot/vc/v.c" "$vroot/vc/v_win.c"; do
 done
 
 # local=1: no downloads (vc is already here, and no tcc bundle)
-vflags="-cc ${CC:-cc} -d use_bundled_libgc"
-make -C "$vroot" local=1 CC="${CC:-cc}" VFLAGS="$vflags"
+bundled="-cc ${CC:-cc} -d use_bundled_libgc"
+make -C "$vroot" local=1 CC="${CC:-cc}" VFLAGS="$bundled"
+
+# V links thirdparty/tcc/lib/libgc.a by default. A flag cannot stand in for
+# the missing archive: `v test` (0.5.3) does not pass VFLAGS on to the
+# programs a test compiles. So V builds its collector once, with its own
+# flags, and that object becomes the archive. The program must allocate: V
+# links no collector into one that does not.
+vtmp=$(mktemp -d "${RUNNER_TEMP:-/tmp}/vtmp.XXXXXXXX")
+echo 'fn main() { println([]int{len: 3}.len) }' > "$vtmp/alloc.v"
+VTMP="$vtmp" VFLAGS="$bundled" "$vroot/v" -o "$vtmp/alloc" "$vtmp/alloc.v"
+gc=$(find "$vtmp" -name 'gc_o_*.o')
+if [ -z "$gc" ] || [ "$(printf '%s\n' "$gc" | wc -l)" -ne 1 ]; then
+	echo "expected one collector object under $vtmp, found: ${gc:-none}" >&2
+	exit 1
+fi
+mkdir -p "$vroot/thirdparty/tcc/lib"
+ar rcs "$vroot/thirdparty/tcc/lib/libgc.a" "$gc"
+# no flags from here on: the archive has to be enough
+env -u VFLAGS "$vroot/v" run "$vtmp/alloc.v"
+rm -rf "${vtmp:?}"
+
 if [ -n "${GITHUB_PATH:-}" ]; then
 	echo "$vroot" >> "$GITHUB_PATH"
 fi
-if [ -n "${GITHUB_ENV:-}" ]; then
-	echo "VFLAGS=$vflags" >> "$GITHUB_ENV"
-fi
-VFLAGS="$vflags" "$vroot/v" version
+"$vroot/v" version
