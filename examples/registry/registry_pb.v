@@ -23,21 +23,11 @@ fn health_to_json(v Health) json2.Any {
 fn health_from_json(a json2.Any) !Health {
 	if a is string {
 		match a {
-			'HEALTH_UNKNOWN' {
-				return unsafe { Health(0) }
-			}
-			'HEALTH_PASSING' {
-				return unsafe { Health(1) }
-			}
-			'HEALTH_OK' {
-				return unsafe { Health(1) }
-			}
-			'HEALTH_CRITICAL' {
-				return unsafe { Health(2) }
-			}
-			else {
-				return error('protojson: unknown value `${a}` for Health')
-			}
+			'HEALTH_UNKNOWN' { return unsafe { Health(0) } }
+			'HEALTH_PASSING' { return unsafe { Health(1) } }
+			'HEALTH_OK' { return unsafe { Health(1) } }
+			'HEALTH_CRITICAL' { return unsafe { Health(2) } }
+			else { return error('protojson: unknown value `${a}` for Health') }
 		}
 	}
 	return unsafe { Health(int(protobuf.json_intv(a)!)) }
@@ -56,7 +46,7 @@ pub mut:
 	pb_unknown []u8 // unrecognized fields, re-emitted on encode
 }
 
-pub fn (a Node) ==(b Node) bool {
+pub fn (a Node) == (b Node) bool {
 	return a.encode() == b.encode()
 }
 
@@ -167,12 +157,8 @@ pub fn Node.decode(buf []u8) !Node {
 				for sub.more() {
 					mf, mw := sub.read_tag()!
 					match mf {
-						1 {
-							mk = sub.read_string()!
-						}
-						2 {
-							mv = sub.read_string()!
-						}
+						1 { mk = sub.read_string()! }
+						2 { mv = sub.read_string()! }
 						else { sub.skip(mw)! }
 					}
 				}
@@ -230,7 +216,7 @@ pub fn Node.decode(buf []u8) !Node {
 pub fn (m &Node) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/registry.Node'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -407,7 +393,7 @@ pub fn PutRequest.decode(buf []u8) !PutRequest {
 pub fn (m &PutRequest) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/registry.PutRequest'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -504,7 +490,7 @@ pub fn PutResponse.decode(buf []u8) !PutResponse {
 pub fn (m &PutResponse) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/registry.PutResponse'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -601,7 +587,7 @@ pub fn GetRequest.decode(buf []u8) !GetRequest {
 pub fn (m &GetRequest) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/registry.GetRequest'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -716,7 +702,7 @@ pub fn GetResponse.decode(buf []u8) !GetResponse {
 pub fn (m &GetResponse) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/registry.GetResponse'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -842,14 +828,14 @@ pub fn (m &GoogleProtobuf_Timestamp) as_time() time.Time {
 pub fn GoogleProtobuf_Timestamp.from_time(t time.Time) GoogleProtobuf_Timestamp {
 	return GoogleProtobuf_Timestamp{
 		seconds: t.unix()
-		nanos: t.nanosecond
+		nanos:   t.nanosecond
 	}
 }
 
 pub fn (m &GoogleProtobuf_Timestamp) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/google.protobuf.Timestamp'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -894,7 +880,7 @@ pub fn GoogleProtobuf_Timestamp.from_json_value(a json2.Any) !GoogleProtobuf_Tim
 	secs, nanos := protobuf.parse_timestamp_rfc3339(s)!
 	return GoogleProtobuf_Timestamp{
 		seconds: secs
-		nanos: nanos
+		nanos:   nanos
 	}
 }
 
@@ -980,14 +966,14 @@ pub fn (m &GoogleProtobuf_Duration) as_duration() time.Duration {
 pub fn GoogleProtobuf_Duration.from_duration(d time.Duration) GoogleProtobuf_Duration {
 	return GoogleProtobuf_Duration{
 		seconds: i64(d) / 1_000_000_000
-		nanos: int(i64(d) % 1_000_000_000)
+		nanos:   int(i64(d) % 1_000_000_000)
 	}
 }
 
 pub fn (m &GoogleProtobuf_Duration) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/google.protobuf.Duration'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -1067,7 +1053,7 @@ pub fn GoogleProtobuf_Duration.from_json_value(a json2.Any) !GoogleProtobuf_Dura
 	}
 	return GoogleProtobuf_Duration{
 		seconds: secs
-		nanos: int(nanos)
+		nanos:   int(nanos)
 	}
 }
 
@@ -1139,7 +1125,7 @@ pub fn (m &GoogleProtobuf_Any) type_name() string {
 pub fn (m &GoogleProtobuf_Any) to_any() GoogleProtobuf_Any {
 	return GoogleProtobuf_Any{
 		type_url: 'type.googleapis.com/google.protobuf.Any'
-		value: m.encode()
+		value:    m.encode()
 	}
 }
 
@@ -1199,7 +1185,7 @@ pub fn GoogleProtobuf_Any.from_json_value(a json2.Any) !GoogleProtobuf_Any {
 	value := pb_any_from_json(name, obj)!
 	return GoogleProtobuf_Any{
 		type_url: type_url
-		value: value
+		value:    value
 	}
 }
 
@@ -1229,9 +1215,7 @@ fn pb_any_to_json(pb_name string, pb_value []u8) !(json2.Any, bool) {
 		'google.protobuf.Any' {
 			return GoogleProtobuf_Any.decode(pb_value)!.json_value()!, true
 		}
-		else {
-			return error('protojson: unresolvable Any type `${pb_name}`')
-		}
+		else { return error('protojson: unresolvable Any type `${pb_name}`') }
 	}
 }
 
@@ -1274,8 +1258,6 @@ fn pb_any_from_json(pb_name string, pb_obj map[string]json2.Any) ![]u8 {
 			pb_v := pb_obj['value'] or { return error('protojson: Any of google.protobuf.Any missing "value"') }
 			return GoogleProtobuf_Any.from_json_value(pb_v)!.encode()
 		}
-		else {
-			return error('protojson: unresolvable Any type `${pb_name}`')
-		}
+		else { return error('protojson: unresolvable Any type `${pb_name}`') }
 	}
 }
