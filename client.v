@@ -10,7 +10,7 @@ import time
 // self-signed server is reached by trusting its CA with ca_file.
 pub struct Client {
 pub mut:
-	base_url string              // scheme://host[:port], no trailing slash
+	base_url string              // https://host[:port], no trailing slash
 	metadata map[string][]string // default headers merged into every call
 	options  []CallOption        // default options applied before each call's own, e.g. ca_file
 }
