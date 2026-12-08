@@ -18,23 +18,47 @@ pub fn (m &GetRequest) encoded_size() int {
 	return n + m.pb_unknown.len
 }
 
-pub fn (m &GetRequest) encode_to(mut e protobuf.Encoder) {
+fn (m &GetRequest) pb_sizes(mut _ []int) int {
+	return m.encoded_size()
+}
+
+fn (m &GetRequest) pb_write(mut e protobuf.Encoder, _ []int, pb_from int) int {
 	if m.key != '' {
 		e.write_string_field(1, m.key)
 	}
 	e.write_raw(m.pb_unknown)
+	return pb_from
+}
+
+pub fn (m &GetRequest) encode_to(mut e protobuf.Encoder) {
+	m.pb_write(mut e, []int{}, 0)
 }
 
 pub fn (m &GetRequest) encode() []u8 {
+	mut pb_sz := []int{}
 	mut e := protobuf.Encoder{
-		buf: []u8{cap: m.encoded_size()}
+		buf: []u8{cap: m.pb_sizes(mut pb_sz)}
 	}
-	m.encode_to(mut e)
+	m.pb_write(mut e, pb_sz, 0)
 	return e.buf
 }
 
 pub fn GetRequest.decode(buf []u8) !GetRequest {
 	mut m := GetRequest{}
+	m.pb_merge(buf, 0)!
+	return m
+}
+
+// merge_from decodes buf into m, merging as protobuf does: scalars
+// overwrite, repeated fields append, messages merge.
+pub fn (mut m GetRequest) merge_from(buf []u8) ! {
+	m.pb_merge(buf, 0)!
+}
+
+fn (mut m GetRequest) pb_merge(buf []u8, depth int) ! {
+	if depth > protobuf.max_decode_depth {
+		return error('exceeded maximum recursion depth')
+	}
 	mut d := protobuf.Decoder{
 		buf: buf
 	}
@@ -43,15 +67,16 @@ pub fn GetRequest.decode(buf []u8) !GetRequest {
 		field, wt := d.read_tag()!
 		match field {
 			1 {
-				m.key = d.read_string()!
+				if wt == .len_delim {
+					m.key = d.read_string()!
+					continue
+				}
 			}
-			else {
-				d.skip(wt)!
-				m.pb_unknown << d.buf[tag_start..d.pos]
-			}
+			else {}
 		}
+		d.skip(wt)!
+		m.pb_unknown << d.buf[tag_start..d.pos]
 	}
-	return m
 }
 
 pub fn (m &GetRequest) json() !string {
@@ -59,13 +84,20 @@ pub fn (m &GetRequest) json() !string {
 }
 
 pub fn GetRequest.from_json(s string) !GetRequest {
-	return GetRequest.from_json_value(protobuf.json_parse(s)!)
+	return GetRequest.from_json_value(protobuf.json_parse_exact(s)!)
 }
 
 pub fn (m &GetRequest) json_value() !json2.Any {
+	return m.json_value_d(0)
+}
+
+fn (m &GetRequest) json_value_d(depth int) !json2.Any {
+	if depth > protobuf.json_max_depth {
+		return error('protojson: output nesting limit exceeded')
+	}
 	mut o := map[string]json2.Any{}
 	if m.key != '' {
-		o['key'] = json2.Any(m.key)
+		o['key'] = protobuf.json_str_out(m.key)!
 	}
 	return json2.Any(o)
 }
@@ -73,9 +105,14 @@ pub fn (m &GetRequest) json_value() !json2.Any {
 pub fn GetRequest.from_json_value(a json2.Any) !GetRequest {
 	obj := protobuf.json_object(a)!
 	mut m := GetRequest{}
+	mut seen := []bool{len: 1}
 	for jk, jv in obj {
 		match jk {
 			'key' {
+				if seen[0] {
+					return error('protojson: duplicate field key')
+				}
+				seen[0] = true
 				if jv !is json2.Null {
 					m.key = protobuf.json_stringv(jv)!
 				}
@@ -104,7 +141,11 @@ pub fn (m &GetResponse) encoded_size() int {
 	return n + m.pb_unknown.len
 }
 
-pub fn (m &GetResponse) encode_to(mut e protobuf.Encoder) {
+fn (m &GetResponse) pb_sizes(mut _ []int) int {
+	return m.encoded_size()
+}
+
+fn (m &GetResponse) pb_write(mut e protobuf.Encoder, _ []int, pb_from int) int {
 	if m.value.len > 0 {
 		e.write_bytes_field(1, m.value)
 	}
@@ -112,18 +153,38 @@ pub fn (m &GetResponse) encode_to(mut e protobuf.Encoder) {
 		e.write_bool_field(2, m.found)
 	}
 	e.write_raw(m.pb_unknown)
+	return pb_from
+}
+
+pub fn (m &GetResponse) encode_to(mut e protobuf.Encoder) {
+	m.pb_write(mut e, []int{}, 0)
 }
 
 pub fn (m &GetResponse) encode() []u8 {
+	mut pb_sz := []int{}
 	mut e := protobuf.Encoder{
-		buf: []u8{cap: m.encoded_size()}
+		buf: []u8{cap: m.pb_sizes(mut pb_sz)}
 	}
-	m.encode_to(mut e)
+	m.pb_write(mut e, pb_sz, 0)
 	return e.buf
 }
 
 pub fn GetResponse.decode(buf []u8) !GetResponse {
 	mut m := GetResponse{}
+	m.pb_merge(buf, 0)!
+	return m
+}
+
+// merge_from decodes buf into m, merging as protobuf does: scalars
+// overwrite, repeated fields append, messages merge.
+pub fn (mut m GetResponse) merge_from(buf []u8) ! {
+	m.pb_merge(buf, 0)!
+}
+
+fn (mut m GetResponse) pb_merge(buf []u8, depth int) ! {
+	if depth > protobuf.max_decode_depth {
+		return error('exceeded maximum recursion depth')
+	}
 	mut d := protobuf.Decoder{
 		buf: buf
 	}
@@ -132,18 +193,22 @@ pub fn GetResponse.decode(buf []u8) !GetResponse {
 		field, wt := d.read_tag()!
 		match field {
 			1 {
-				m.value = d.read_bytes()!
+				if wt == .len_delim {
+					m.value = d.read_bytes()!
+					continue
+				}
 			}
 			2 {
-				m.found = d.read_bool()!
+				if wt == .varint {
+					m.found = d.read_bool()!
+					continue
+				}
 			}
-			else {
-				d.skip(wt)!
-				m.pb_unknown << d.buf[tag_start..d.pos]
-			}
+			else {}
 		}
+		d.skip(wt)!
+		m.pb_unknown << d.buf[tag_start..d.pos]
 	}
-	return m
 }
 
 pub fn (m &GetResponse) json() !string {
@@ -151,10 +216,17 @@ pub fn (m &GetResponse) json() !string {
 }
 
 pub fn GetResponse.from_json(s string) !GetResponse {
-	return GetResponse.from_json_value(protobuf.json_parse(s)!)
+	return GetResponse.from_json_value(protobuf.json_parse_exact(s)!)
 }
 
 pub fn (m &GetResponse) json_value() !json2.Any {
+	return m.json_value_d(0)
+}
+
+fn (m &GetResponse) json_value_d(depth int) !json2.Any {
+	if depth > protobuf.json_max_depth {
+		return error('protojson: output nesting limit exceeded')
+	}
 	mut o := map[string]json2.Any{}
 	if m.value.len > 0 {
 		o['value'] = protobuf.json_b64(m.value)
@@ -168,14 +240,23 @@ pub fn (m &GetResponse) json_value() !json2.Any {
 pub fn GetResponse.from_json_value(a json2.Any) !GetResponse {
 	obj := protobuf.json_object(a)!
 	mut m := GetResponse{}
+	mut seen := []bool{len: 2}
 	for jk, jv in obj {
 		match jk {
 			'value' {
+				if seen[0] {
+					return error('protojson: duplicate field value')
+				}
+				seen[0] = true
 				if jv !is json2.Null {
 					m.value = protobuf.json_bytesv(jv)!
 				}
 			}
 			'found' {
+				if seen[1] {
+					return error('protojson: duplicate field found')
+				}
+				seen[1] = true
 				if jv !is json2.Null {
 					m.found = protobuf.json_boolv(jv)!
 				}
@@ -204,7 +285,11 @@ pub fn (m &PutRequest) encoded_size() int {
 	return n + m.pb_unknown.len
 }
 
-pub fn (m &PutRequest) encode_to(mut e protobuf.Encoder) {
+fn (m &PutRequest) pb_sizes(mut _ []int) int {
+	return m.encoded_size()
+}
+
+fn (m &PutRequest) pb_write(mut e protobuf.Encoder, _ []int, pb_from int) int {
 	if m.key != '' {
 		e.write_string_field(1, m.key)
 	}
@@ -212,18 +297,38 @@ pub fn (m &PutRequest) encode_to(mut e protobuf.Encoder) {
 		e.write_bytes_field(2, m.value)
 	}
 	e.write_raw(m.pb_unknown)
+	return pb_from
+}
+
+pub fn (m &PutRequest) encode_to(mut e protobuf.Encoder) {
+	m.pb_write(mut e, []int{}, 0)
 }
 
 pub fn (m &PutRequest) encode() []u8 {
+	mut pb_sz := []int{}
 	mut e := protobuf.Encoder{
-		buf: []u8{cap: m.encoded_size()}
+		buf: []u8{cap: m.pb_sizes(mut pb_sz)}
 	}
-	m.encode_to(mut e)
+	m.pb_write(mut e, pb_sz, 0)
 	return e.buf
 }
 
 pub fn PutRequest.decode(buf []u8) !PutRequest {
 	mut m := PutRequest{}
+	m.pb_merge(buf, 0)!
+	return m
+}
+
+// merge_from decodes buf into m, merging as protobuf does: scalars
+// overwrite, repeated fields append, messages merge.
+pub fn (mut m PutRequest) merge_from(buf []u8) ! {
+	m.pb_merge(buf, 0)!
+}
+
+fn (mut m PutRequest) pb_merge(buf []u8, depth int) ! {
+	if depth > protobuf.max_decode_depth {
+		return error('exceeded maximum recursion depth')
+	}
 	mut d := protobuf.Decoder{
 		buf: buf
 	}
@@ -232,18 +337,22 @@ pub fn PutRequest.decode(buf []u8) !PutRequest {
 		field, wt := d.read_tag()!
 		match field {
 			1 {
-				m.key = d.read_string()!
+				if wt == .len_delim {
+					m.key = d.read_string()!
+					continue
+				}
 			}
 			2 {
-				m.value = d.read_bytes()!
+				if wt == .len_delim {
+					m.value = d.read_bytes()!
+					continue
+				}
 			}
-			else {
-				d.skip(wt)!
-				m.pb_unknown << d.buf[tag_start..d.pos]
-			}
+			else {}
 		}
+		d.skip(wt)!
+		m.pb_unknown << d.buf[tag_start..d.pos]
 	}
-	return m
 }
 
 pub fn (m &PutRequest) json() !string {
@@ -251,13 +360,20 @@ pub fn (m &PutRequest) json() !string {
 }
 
 pub fn PutRequest.from_json(s string) !PutRequest {
-	return PutRequest.from_json_value(protobuf.json_parse(s)!)
+	return PutRequest.from_json_value(protobuf.json_parse_exact(s)!)
 }
 
 pub fn (m &PutRequest) json_value() !json2.Any {
+	return m.json_value_d(0)
+}
+
+fn (m &PutRequest) json_value_d(depth int) !json2.Any {
+	if depth > protobuf.json_max_depth {
+		return error('protojson: output nesting limit exceeded')
+	}
 	mut o := map[string]json2.Any{}
 	if m.key != '' {
-		o['key'] = json2.Any(m.key)
+		o['key'] = protobuf.json_str_out(m.key)!
 	}
 	if m.value.len > 0 {
 		o['value'] = protobuf.json_b64(m.value)
@@ -268,14 +384,23 @@ pub fn (m &PutRequest) json_value() !json2.Any {
 pub fn PutRequest.from_json_value(a json2.Any) !PutRequest {
 	obj := protobuf.json_object(a)!
 	mut m := PutRequest{}
+	mut seen := []bool{len: 2}
 	for jk, jv in obj {
 		match jk {
 			'key' {
+				if seen[0] {
+					return error('protojson: duplicate field key')
+				}
+				seen[0] = true
 				if jv !is json2.Null {
 					m.key = protobuf.json_stringv(jv)!
 				}
 			}
 			'value' {
+				if seen[1] {
+					return error('protojson: duplicate field value')
+				}
+				seen[1] = true
 				if jv !is json2.Null {
 					m.value = protobuf.json_bytesv(jv)!
 				}
@@ -300,23 +425,47 @@ pub fn (m &PutResponse) encoded_size() int {
 	return n + m.pb_unknown.len
 }
 
-pub fn (m &PutResponse) encode_to(mut e protobuf.Encoder) {
+fn (m &PutResponse) pb_sizes(mut _ []int) int {
+	return m.encoded_size()
+}
+
+fn (m &PutResponse) pb_write(mut e protobuf.Encoder, _ []int, pb_from int) int {
 	if m.replaced {
 		e.write_bool_field(1, m.replaced)
 	}
 	e.write_raw(m.pb_unknown)
+	return pb_from
+}
+
+pub fn (m &PutResponse) encode_to(mut e protobuf.Encoder) {
+	m.pb_write(mut e, []int{}, 0)
 }
 
 pub fn (m &PutResponse) encode() []u8 {
+	mut pb_sz := []int{}
 	mut e := protobuf.Encoder{
-		buf: []u8{cap: m.encoded_size()}
+		buf: []u8{cap: m.pb_sizes(mut pb_sz)}
 	}
-	m.encode_to(mut e)
+	m.pb_write(mut e, pb_sz, 0)
 	return e.buf
 }
 
 pub fn PutResponse.decode(buf []u8) !PutResponse {
 	mut m := PutResponse{}
+	m.pb_merge(buf, 0)!
+	return m
+}
+
+// merge_from decodes buf into m, merging as protobuf does: scalars
+// overwrite, repeated fields append, messages merge.
+pub fn (mut m PutResponse) merge_from(buf []u8) ! {
+	m.pb_merge(buf, 0)!
+}
+
+fn (mut m PutResponse) pb_merge(buf []u8, depth int) ! {
+	if depth > protobuf.max_decode_depth {
+		return error('exceeded maximum recursion depth')
+	}
 	mut d := protobuf.Decoder{
 		buf: buf
 	}
@@ -325,15 +474,16 @@ pub fn PutResponse.decode(buf []u8) !PutResponse {
 		field, wt := d.read_tag()!
 		match field {
 			1 {
-				m.replaced = d.read_bool()!
+				if wt == .varint {
+					m.replaced = d.read_bool()!
+					continue
+				}
 			}
-			else {
-				d.skip(wt)!
-				m.pb_unknown << d.buf[tag_start..d.pos]
-			}
+			else {}
 		}
+		d.skip(wt)!
+		m.pb_unknown << d.buf[tag_start..d.pos]
 	}
-	return m
 }
 
 pub fn (m &PutResponse) json() !string {
@@ -341,10 +491,17 @@ pub fn (m &PutResponse) json() !string {
 }
 
 pub fn PutResponse.from_json(s string) !PutResponse {
-	return PutResponse.from_json_value(protobuf.json_parse(s)!)
+	return PutResponse.from_json_value(protobuf.json_parse_exact(s)!)
 }
 
 pub fn (m &PutResponse) json_value() !json2.Any {
+	return m.json_value_d(0)
+}
+
+fn (m &PutResponse) json_value_d(depth int) !json2.Any {
+	if depth > protobuf.json_max_depth {
+		return error('protojson: output nesting limit exceeded')
+	}
 	mut o := map[string]json2.Any{}
 	if m.replaced {
 		o['replaced'] = json2.Any(m.replaced)
@@ -355,9 +512,14 @@ pub fn (m &PutResponse) json_value() !json2.Any {
 pub fn PutResponse.from_json_value(a json2.Any) !PutResponse {
 	obj := protobuf.json_object(a)!
 	mut m := PutResponse{}
+	mut seen := []bool{len: 1}
 	for jk, jv in obj {
 		match jk {
 			'replaced' {
+				if seen[0] {
+					return error('protojson: duplicate field replaced')
+				}
+				seen[0] = true
 				if jv !is json2.Null {
 					m.replaced = protobuf.json_boolv(jv)!
 				}
@@ -376,29 +538,53 @@ pub mut:
 
 pub fn (m &PutManyResponse) encoded_size() int {
 	mut n := 0
-	if m.written != 0 {
+	if i32(m.written) != 0 {
 		n += protobuf.tag_len(1) + protobuf.varint_len(protobuf.int32_wire(m.written))
 	}
 	return n + m.pb_unknown.len
 }
 
-pub fn (m &PutManyResponse) encode_to(mut e protobuf.Encoder) {
-	if m.written != 0 {
+fn (m &PutManyResponse) pb_sizes(mut _ []int) int {
+	return m.encoded_size()
+}
+
+fn (m &PutManyResponse) pb_write(mut e protobuf.Encoder, _ []int, pb_from int) int {
+	if i32(m.written) != 0 {
 		e.write_int32_field(1, m.written)
 	}
 	e.write_raw(m.pb_unknown)
+	return pb_from
+}
+
+pub fn (m &PutManyResponse) encode_to(mut e protobuf.Encoder) {
+	m.pb_write(mut e, []int{}, 0)
 }
 
 pub fn (m &PutManyResponse) encode() []u8 {
+	mut pb_sz := []int{}
 	mut e := protobuf.Encoder{
-		buf: []u8{cap: m.encoded_size()}
+		buf: []u8{cap: m.pb_sizes(mut pb_sz)}
 	}
-	m.encode_to(mut e)
+	m.pb_write(mut e, pb_sz, 0)
 	return e.buf
 }
 
 pub fn PutManyResponse.decode(buf []u8) !PutManyResponse {
 	mut m := PutManyResponse{}
+	m.pb_merge(buf, 0)!
+	return m
+}
+
+// merge_from decodes buf into m, merging as protobuf does: scalars
+// overwrite, repeated fields append, messages merge.
+pub fn (mut m PutManyResponse) merge_from(buf []u8) ! {
+	m.pb_merge(buf, 0)!
+}
+
+fn (mut m PutManyResponse) pb_merge(buf []u8, depth int) ! {
+	if depth > protobuf.max_decode_depth {
+		return error('exceeded maximum recursion depth')
+	}
 	mut d := protobuf.Decoder{
 		buf: buf
 	}
@@ -407,15 +593,16 @@ pub fn PutManyResponse.decode(buf []u8) !PutManyResponse {
 		field, wt := d.read_tag()!
 		match field {
 			1 {
-				m.written = d.read_int32()!
+				if wt == .varint {
+					m.written = d.read_int32()!
+					continue
+				}
 			}
-			else {
-				d.skip(wt)!
-				m.pb_unknown << d.buf[tag_start..d.pos]
-			}
+			else {}
 		}
+		d.skip(wt)!
+		m.pb_unknown << d.buf[tag_start..d.pos]
 	}
-	return m
 }
 
 pub fn (m &PutManyResponse) json() !string {
@@ -423,12 +610,19 @@ pub fn (m &PutManyResponse) json() !string {
 }
 
 pub fn PutManyResponse.from_json(s string) !PutManyResponse {
-	return PutManyResponse.from_json_value(protobuf.json_parse(s)!)
+	return PutManyResponse.from_json_value(protobuf.json_parse_exact(s)!)
 }
 
 pub fn (m &PutManyResponse) json_value() !json2.Any {
+	return m.json_value_d(0)
+}
+
+fn (m &PutManyResponse) json_value_d(depth int) !json2.Any {
+	if depth > protobuf.json_max_depth {
+		return error('protojson: output nesting limit exceeded')
+	}
 	mut o := map[string]json2.Any{}
-	if m.written != 0 {
+	if i32(m.written) != 0 {
 		o['written'] = json2.Any(i64(i32(m.written)))
 	}
 	return json2.Any(o)
@@ -437,9 +631,14 @@ pub fn (m &PutManyResponse) json_value() !json2.Any {
 pub fn PutManyResponse.from_json_value(a json2.Any) !PutManyResponse {
 	obj := protobuf.json_object(a)!
 	mut m := PutManyResponse{}
+	mut seen := []bool{len: 1}
 	for jk, jv in obj {
 		match jk {
 			'written' {
+				if seen[0] {
+					return error('protojson: duplicate field written')
+				}
+				seen[0] = true
 				if jv !is json2.Null {
 					m.written = protobuf.json_int32v(jv)!
 				}

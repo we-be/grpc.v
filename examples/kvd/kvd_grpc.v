@@ -57,9 +57,23 @@ pub fn (mut s KVDService) call(path string, codec grpc.Codec, body []u8, mut ctx
 	match path {
 		'/kvd.KVD/Get' {
 			req := if codec == .json {
-				GetRequest.from_json(body.bytestr())!
+				GetRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				GetRequest.decode(body)!
+				GetRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.get(mut ctx, req)!
 			out := if codec == .json {
@@ -71,9 +85,23 @@ pub fn (mut s KVDService) call(path string, codec grpc.Codec, body []u8, mut ctx
 		}
 		'/kvd.KVD/Put' {
 			req := if codec == .json {
-				PutRequest.from_json(body.bytestr())!
+				PutRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				PutRequest.decode(body)!
+				PutRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.put(mut ctx, req)!
 			out := if codec == .json {
@@ -85,9 +113,23 @@ pub fn (mut s KVDService) call(path string, codec grpc.Codec, body []u8, mut ctx
 		}
 		'/kvd.KVD/Delete' {
 			req := if codec == .json {
-				DeleteRequest.from_json(body.bytestr())!
+				DeleteRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				DeleteRequest.decode(body)!
+				DeleteRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.delete(mut ctx, req)!
 			out := if codec == .json {
@@ -99,9 +141,23 @@ pub fn (mut s KVDService) call(path string, codec grpc.Codec, body []u8, mut ctx
 		}
 		'/kvd.KVD/Range' {
 			req := if codec == .json {
-				RangeRequest.from_json(body.bytestr())!
+				RangeRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				RangeRequest.decode(body)!
+				RangeRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.range(mut ctx, req)!
 			out := if codec == .json {

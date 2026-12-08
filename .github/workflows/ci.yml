@@ -56,7 +56,7 @@ jobs:
           mkdir -p ~/.vmodules
           ln -s "$PWD" ~/.vmodules/grpc
           git init ~/.vmodules/protobuf
-          git -C ~/.vmodules/protobuf fetch --depth 1 https://github.com/we-be/protobuf.v 4024333be3b4a312a5d1450dc5b3cd5c96381e27 # v1.3.1
+          git -C ~/.vmodules/protobuf fetch --depth 1 https://github.com/we-be/protobuf.v 946aa099ae1c5a2a6e5714f3d4c826d2be703dc9 # main after the 2026-12 review fixes; a tag once 1.4.0 is cut
           git -C ~/.vmodules/protobuf checkout --detach FETCH_HEAD
           git init ~/.vmodules/leveldb
           git -C ~/.vmodules/leveldb fetch --depth 1 https://github.com/vlang/leveldb 625ef9f279246409dcaf934f523c75d1eb895663 # v0.1.1

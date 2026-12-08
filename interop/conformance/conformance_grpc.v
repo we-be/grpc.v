@@ -76,9 +76,23 @@ pub fn (mut s ConformanceServiceService) call(path string, codec grpc.Codec, bod
 	match path {
 		'/connectrpc.conformance.v1.ConformanceService/Unary' {
 			req := if codec == .json {
-				UnaryRequest.from_json(body.bytestr())!
+				UnaryRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				UnaryRequest.decode(body)!
+				UnaryRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.unary(mut ctx, req)!
 			out := if codec == .json {
@@ -90,9 +104,23 @@ pub fn (mut s ConformanceServiceService) call(path string, codec grpc.Codec, bod
 		}
 		'/connectrpc.conformance.v1.ConformanceService/Unimplemented' {
 			req := if codec == .json {
-				UnimplementedRequest.from_json(body.bytestr())!
+				UnimplementedRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				UnimplementedRequest.decode(body)!
+				UnimplementedRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.unimplemented(mut ctx, req)!
 			out := if codec == .json {
@@ -104,9 +132,23 @@ pub fn (mut s ConformanceServiceService) call(path string, codec grpc.Codec, bod
 		}
 		'/connectrpc.conformance.v1.ConformanceService/IdempotentUnary' {
 			req := if codec == .json {
-				IdempotentUnaryRequest.from_json(body.bytestr())!
+				IdempotentUnaryRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				IdempotentUnaryRequest.decode(body)!
+				IdempotentUnaryRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.idempotent_unary(mut ctx, req)!
 			out := if codec == .json {

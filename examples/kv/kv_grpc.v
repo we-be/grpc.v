@@ -65,9 +65,23 @@ pub fn (mut s KVService) call(path string, codec grpc.Codec, body []u8, mut ctx 
 	match path {
 		'/kv.KV/Get' {
 			req := if codec == .json {
-				GetRequest.from_json(body.bytestr())!
+				GetRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				GetRequest.decode(body)!
+				GetRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.get(mut ctx, req)!
 			out := if codec == .json {
@@ -79,9 +93,23 @@ pub fn (mut s KVService) call(path string, codec grpc.Codec, body []u8, mut ctx 
 		}
 		'/kv.KV/Put' {
 			req := if codec == .json {
-				PutRequest.from_json(body.bytestr())!
+				PutRequest.from_json(body.bytestr()) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			} else {
-				PutRequest.decode(body)!
+				PutRequest.decode(body) or {
+					return grpc.StatusError{
+						status: grpc.Status{
+							code:    .invalid_argument
+							message: err.msg()
+						}
+					}
+				}
 			}
 			resp := s.h.put(mut ctx, req)!
 			out := if codec == .json {
