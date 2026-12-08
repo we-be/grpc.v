@@ -109,7 +109,13 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		fc.write_timeout = cfg.timeout
 	}
 	start := time.now()
-	resp := http.fetch(fc) or {
+	resp := fetch_within(fc, cfg.timeout) or {
+		// attribute the failure to the deadline only if the deadline actually
+		// elapsed — robust regardless of how the transport words the error.
+		// Checked first: an abandoned fetch may still be writing guard.
+		if cfg.timeout > 0 && time.since(start) >= cfg.timeout {
+			return transport_error(err, true)
+		}
 		if guard.exceeded {
 			return StatusError{
 				status: Status{
@@ -126,10 +132,7 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 				}
 			}
 		}
-		// attribute the failure to the deadline only if the deadline actually
-		// elapsed — robust regardless of how the transport words the error
-		deadline_hit := cfg.timeout > 0 && time.since(start) >= cfg.timeout
-		return transport_error(err, deadline_hit)
+		return transport_error(err, false)
 	}
 	// an HTTP/1.1 fallback has no trailers: any grpc-status there is a plain
 	// header, which proxies and non-gRPC endpoints can supply
@@ -142,6 +145,46 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		}
 	}
 	return resp.status_code, resp.header, resp.body.bytes()
+}
+
+// fetch_within bounds the whole call by d when d > 0. net.http's read timeout
+// is an idle timer that every DATA frame resets, and its connect and TLS
+// handshake ignore it, so the fetch runs on its own thread and is abandoned at
+// the deadline; it ends when net.http's own timeouts end it.
+fn fetch_within(fc http.FetchConfig, d time.Duration) !http.Response {
+	if d <= 0 {
+		return http.fetch(fc)
+	}
+	ch := chan Fetched{cap: 1}
+	spawn fn [fc, ch] () {
+		resp := http.fetch(fc) or {
+			ch <- Fetched{
+				failed: true
+				err:    err.msg()
+			}
+			return
+		}
+		ch <- Fetched{
+			resp: resp
+		}
+	}()
+	select {
+		r := <-ch {
+			if r.failed {
+				return error(r.err)
+			}
+			return r.resp
+		}
+		d {
+		}
+	}
+	return error('deadline exceeded after ${d}')
+}
+
+struct Fetched {
+	resp   http.Response
+	failed bool
+	err    string
 }
 
 // RecvGuard sees each response body chunk as it arrives: net.http buffers the

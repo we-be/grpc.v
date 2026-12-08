@@ -4,6 +4,7 @@ import compress.gzip
 import net
 import net.http
 import os
+import time
 
 fn hdr(pairs map[string]string) http.Header {
 	mut h := http.new_header()
@@ -393,4 +394,24 @@ fn test_grpc_status_must_be_single() {
 	mut h := hdr(ok_hdr)
 	h.add_custom('grpc-status', '13') or { panic(err) }
 	expect_status(200, h, encode_frame('a'.bytes(), false), .internal, '')
+}
+
+fn test_deadline_bounds_whole_call() {
+	// accepts TCP, never answers the TLS handshake
+	mut l := net.listen_tcp(.ip, '127.0.0.1:0') or { panic(err) }
+	defer {
+		l.close() or {}
+	}
+	port := l.addr() or { panic(err) }.port() or { panic(err) }
+	mut c := Client{
+		base_url: 'https://127.0.0.1:${port}'
+	}
+	start := time.now()
+	if _ := c.unary('/t.T/M', 'ping'.bytes(), timeout(300 * time.millisecond)) {
+		assert false, 'silent peer answered'
+	} else {
+		assert err is StatusError
+		assert (err as StatusError).status.code == .deadline_exceeded
+	}
+	assert time.since(start) < 2 * time.second
 }
