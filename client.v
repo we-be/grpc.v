@@ -5,8 +5,8 @@ import time
 
 // Client speaks unary + buffered-streaming gRPC over V's stdlib HTTP client.
 // Real gRPC needs HTTP/2, which net.http negotiates via ALPN on https URLs
-// only — plain http targets fall back to HTTP/1.1 and conforming servers
-// refuse them. The server's certificate is always verified: a private-CA or
+// only, so base_url must be https:// and a server that does not pick h2 is
+// refused. The server's certificate is always verified: a private-CA or
 // self-signed server is reached by trusting its CA with ca_file.
 pub struct Client {
 pub mut:
@@ -62,6 +62,16 @@ pub fn (mut c Client) client_stream(path string, msgs [][]u8, opts ...CallOption
 // metadata), POST the already-framed body, and return the raw response. A fired
 // deadline or any transport failure surfaces as a StatusError.
 fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, http.Header, []u8) {
+	// net.http speaks h2 only over TLS; an http:// call would go out as
+	// cleartext HTTP/1.1, metadata and all
+	if !c.base_url.starts_with('https://') {
+		return StatusError{
+			status: Status{
+				code:    .invalid_argument
+				message: 'base_url must be https://'
+			}
+		}
+	}
 	cfg := c.call_config(opts)
 	mut h := http.new_header()
 	h.add(.content_type, 'application/grpc+proto')
@@ -98,6 +108,16 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		// elapsed — robust regardless of how the transport words the error
 		deadline_hit := cfg.timeout > 0 && time.since(start) >= cfg.timeout
 		return transport_error(err, deadline_hit)
+	}
+	// an HTTP/1.1 fallback has no trailers: any grpc-status there is a plain
+	// header, which proxies and non-gRPC endpoints can supply
+	if resp.http_version != '2.0' {
+		return StatusError{
+			status: Status{
+				code:    .unavailable
+				message: 'server did not negotiate HTTP/2'
+			}
+		}
 	}
 	return resp.status_code, resp.header, resp.body.bytes()
 }

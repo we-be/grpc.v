@@ -298,3 +298,32 @@ fn test_call_metadata_not_aliased() {
 	assert b.metadata['x-k'] == ['D', 'B']
 	assert c.metadata['x-k'] == ['D']
 }
+
+fn test_http1_reply_rejected() {
+	mut s := serve(grpc_ok_peer(false), true, false)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	if _ := c.unary('/t.T/M', 'ping'.bytes()) {
+		assert false, 'HTTP/1.1 reply accepted as gRPC'
+	}
+}
+
+fn test_cleartext_base_url_refused() {
+	p := grpc_ok_peer(false)
+	mut s := serve(p, false, false)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+	}
+	if _ := c.unary('/t.T/M', 'secret'.bytes(), header('authorization', 'Bearer t')) {
+		assert false, 'cleartext call succeeded'
+	}
+	assert p.hits.len == 0, 'metadata and body went out in cleartext'
+}
