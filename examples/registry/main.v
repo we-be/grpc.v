@@ -30,7 +30,7 @@ fn count(n Node) int {
 	return c
 }
 
-fn (mut s Store) put(mut ctx grpc.ServerContext, req PutRequest) !PutResponse {
+fn (mut s Store) put(mut _ grpc.ServerContext, req PutRequest) !PutResponse {
 	root := req.root or {
 		return grpc.StatusError{
 			status: grpc.Status{
@@ -63,7 +63,7 @@ fn (mut s Store) put(mut ctx grpc.ServerContext, req PutRequest) !PutResponse {
 	}
 }
 
-fn (mut s Store) get(mut ctx grpc.ServerContext, req GetRequest) !GetResponse {
+fn (mut s Store) get(mut _ grpc.ServerContext, req GetRequest) !GetResponse {
 	s.mu.lock()
 	defer { s.mu.unlock() }
 	if n := s.trees[req.path] {

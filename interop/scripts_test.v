@@ -9,6 +9,6 @@ fn test_readiness_rejects_dead_server_on_occupied_port() ! {
 	addr := listener.addr()!
 	helper := os.join_path(@VMODROOT, 'interop', 'script_helpers.sh')
 	command := 'set -e; . ${os.quoted_path(helper)}; SRV=999999999; wait_server ${addr}'
-	result := os.execute('bash -c ${os.quoted_path(command)}')
+	result := os.exec(['bash', '-c', command])
 	assert result.exit_code != 0
 }

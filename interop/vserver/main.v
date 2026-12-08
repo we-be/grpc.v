@@ -83,7 +83,7 @@ fn (mut s Store) get(mut ctx grpc.ServerContext, req GetRequest) !GetResponse {
 	return GetResponse{}
 }
 
-fn (mut s Store) put(mut ctx grpc.ServerContext, req PutRequest) !PutResponse {
+fn (mut s Store) put(mut _ grpc.ServerContext, req PutRequest) !PutResponse {
 	s.mu.lock()
 	defer { s.mu.unlock() }
 	s.check_puts([req])!
@@ -102,7 +102,7 @@ fn (mut s Store) put(mut ctx grpc.ServerContext, req PutRequest) !PutResponse {
 // scan streams back a GetResponse for every stored key that starts with
 // req.key (a prefix scan) — the server-streaming path. Keys are sorted so the
 // grpc-go client sees a deterministic order.
-fn (mut s Store) scan(mut ctx grpc.ServerContext, req GetRequest) ![]GetResponse {
+fn (mut s Store) scan(mut _ grpc.ServerContext, req GetRequest) ![]GetResponse {
 	s.mu.lock()
 	defer { s.mu.unlock() }
 	mut keys := s.m.keys()
@@ -124,7 +124,7 @@ fn (mut s Store) scan(mut ctx grpc.ServerContext, req GetRequest) ![]GetResponse
 
 // put_many writes every request in the client's stream and reports the count —
 // the client-streaming path.
-fn (mut s Store) put_many(mut ctx grpc.ServerContext, reqs []PutRequest) !PutManyResponse {
+fn (mut s Store) put_many(mut _ grpc.ServerContext, reqs []PutRequest) !PutManyResponse {
 	s.mu.lock()
 	defer { s.mu.unlock() }
 	s.check_puts(reqs)!

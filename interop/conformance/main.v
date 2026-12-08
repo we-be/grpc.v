@@ -34,7 +34,7 @@ fn (mut h ConformanceHandler) idempotent_unary(mut ctx grpc.ServerContext, req I
 	}
 }
 
-fn (mut h ConformanceHandler) unimplemented(mut ctx grpc.ServerContext, req UnimplementedRequest) !UnimplementedResponse {
+fn (mut h ConformanceHandler) unimplemented(mut _ grpc.ServerContext, _ UnimplementedRequest) !UnimplementedResponse {
 	return grpc.StatusError{
 		status: grpc.Status{
 			code:    .unimplemented
@@ -46,7 +46,7 @@ fn (mut h ConformanceHandler) unimplemented(mut ctx grpc.ServerContext, req Unim
 // server_stream / client_stream exist only to satisfy the generated handler
 // interface. This harness runs Connect / unary only (config.yaml), so the
 // streaming transports are never driven against it.
-fn (mut h ConformanceHandler) server_stream(mut ctx grpc.ServerContext, req ServerStreamRequest) ![]ServerStreamResponse {
+fn (mut h ConformanceHandler) server_stream(mut _ grpc.ServerContext, _ ServerStreamRequest) ![]ServerStreamResponse {
 	return grpc.StatusError{
 		status: grpc.Status{
 			code:    .unimplemented
@@ -55,7 +55,7 @@ fn (mut h ConformanceHandler) server_stream(mut ctx grpc.ServerContext, req Serv
 	}
 }
 
-fn (mut h ConformanceHandler) client_stream(mut ctx grpc.ServerContext, reqs []ClientStreamRequest) !ClientStreamResponse {
+fn (mut h ConformanceHandler) client_stream(mut _ grpc.ServerContext, _ []ClientStreamRequest) !ClientStreamResponse {
 	return grpc.StatusError{
 		status: grpc.Status{
 			code:    .unimplemented
