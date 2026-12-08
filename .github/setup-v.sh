@@ -1,7 +1,22 @@
 #!/bin/sh
-# Bootstrap the pinned V and vc with the runner's system C compiler.
+# Build the V commit pinned in .v-version and put it on PATH.
+#
+# V's own `make` bootstraps from whatever vlang/vc publishes today and
+# downloads a prebuilt tcc from a branch head, so a pin that built yesterday
+# can stop building, and an unpinned binary compiles everything we test.
+# Here every input is a commit: V from .v-version (proven to be on vlang/v
+# master), its bootstrap C source from the vc commit in vc-version (the
+# snapshot published just before the pin; update both together), and the
+# runner's own C compiler in place of tcc. Without the tcc bundle there is
+# no prebuilt libgc, so V builds its collector from source
+# (-d use_bundled_libgc); VFLAGS carries that to every later `v` call.
+#
 # usage: setup-v.sh [dir]
 set -eu
+
+# A runner's fetch can stall rather than fail (a macos-15-intel release
+# build sat 9 minutes on one blob, then died): abort a transfer that
+# drops under 1 KB/s for a minute, and retry the network steps.
 export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
 retry() {
 	n=1
@@ -17,32 +32,43 @@ pins=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
 pin=$(tr -d '[:space:]' < "$pins/../.v-version")
 vc=$(tr -d '[:space:]' < "$pins/vc-version")
 for sha in "$pin" "$vc"; do
-	[ "${#sha}" -eq 40 ] && ! printf '%s' "$sha" | grep -q '[^0-9a-f]' || exit 1
+	[ "${#sha}" -eq 40 ] && ! printf '%s' "$sha" | grep -q '[^0-9a-f]' || {
+		echo "pins must be full commit ids: $sha" >&2
+		exit 1
+	}
 done
 vroot=${1:-$(mktemp -d "${RUNNER_TEMP:-/tmp}/v.XXXXXXXX")}
 mkdir -p "$vroot"
 vroot=$(CDPATH='' cd -- "$vroot" && pwd -P)
-git init --quiet "$vroot"
-retry git -C "$vroot" fetch --quiet https://github.com/vlang/v master
-git -C "$vroot" merge-base --is-ancestor "$pin" FETCH_HEAD
-git -C "$vroot" checkout --quiet --detach "$pin"
+
+# commits only (tree:0): enough to prove the pin is on master without
+# downloading V's whole history; the checkout then fetches one tree
+retry git clone --quiet --filter=tree:0 --no-checkout --single-branch --branch master https://github.com/vlang/v "$vroot"
+git -C "$vroot" merge-base --is-ancestor "$pin" origin/master || {
+	echo "$pin is not on vlang/v master" >&2
+	exit 1
+}
+retry git -C "$vroot" checkout --quiet --detach "$pin"
 
 git init --quiet "$vroot/vc"
 retry git -C "$vroot/vc" fetch --quiet --depth 1 https://github.com/vlang/vc "$vc"
 git -C "$vroot/vc" checkout --quiet --force --detach "$vc"
 echo "V $pin from vc $vc; system C compiler:"
 "${CC:-cc}" --version
+# vc's v.c includes headers by V's CI checkout path (vlang/v#32312)
 for c in "$vroot/vc/v.c" "$vroot/vc/v_win.c"; do
 	if [ -f "$c" ]; then
 		VROOT="$vroot" perl -pi -e 's{^#include "/home/runner/work/v/v/}{#include "$ENV{VROOT}/}' "$c"
 	fi
 done
-# local=1 suppresses toolchain downloads, including prebuilt tcc bundles.
-make -C "$vroot" local=1 CC="${CC:-cc}" VFLAGS="-cc ${CC:-cc}"
+
+# local=1: no downloads (vc is already here, and no tcc bundle)
+vflags="-cc ${CC:-cc} -d use_bundled_libgc"
+make -C "$vroot" local=1 CC="${CC:-cc}" VFLAGS="$vflags"
 if [ -n "${GITHUB_PATH:-}" ]; then
 	echo "$vroot" >> "$GITHUB_PATH"
 fi
 if [ -n "${GITHUB_ENV:-}" ]; then
-	echo "VFLAGS=-cc ${CC:-cc}" >> "$GITHUB_ENV"
+	echo "VFLAGS=$vflags" >> "$GITHUB_ENV"
 fi
-"$vroot/v" version
+VFLAGS="$vflags" "$vroot/v" version

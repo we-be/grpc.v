@@ -14,7 +14,7 @@ cd "$(dirname "$0")"
 command -v go >/dev/null || { echo "go toolchain required"; exit 1; }
 
 V="${V:-v}"
-: "${VMODULES:?set VMODULES to the modules used by this checkout}"
+VMODULES="${VMODULES:-$HOME/.vmodules}"
 pbgen="$VMODULES/protobuf/cmd/vpbgen"
 tmp=$(mktemp -d)
 trap 'rm -rf "${tmp:?}"' EXIT
