@@ -1,6 +1,7 @@
 module grpc
 
 import compress.gzip
+import encoding.utf8
 import net
 import net.http
 import os
@@ -444,4 +445,22 @@ fn test_path_cannot_change_origin() {
 		assert false, 'call went to another origin'
 	}
 	assert other.hits.len == 0
+}
+
+fn test_peer_text_sanitized() {
+	// a hostile grpc-message must not carry terminal escapes or invalid UTF-8
+	h := hdr({
+		'content-type': 'application/grpc+proto'
+		'grpc-status':  '3'
+		'grpc-message': '%1B%5B31mX%00%FF'
+	})
+	if _ := parse_unary_response(200, h, []) {
+		assert false, 'error status read as OK'
+	} else {
+		msg := (err as StatusError).status.message
+		assert utf8.validate_str(msg)
+		assert !msg.bytes().any(it < 0x20 || it == 0x7f), msg.bytes().hex()
+	}
+	msg := transport_error(error('peer said \x1b[2J'), false).status.message
+	assert !msg.contains('\x1b')
 }

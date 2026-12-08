@@ -265,7 +265,7 @@ fn transport_error(err IError, deadline_hit bool) StatusError {
 	return StatusError{
 		status: Status{
 			code:    code
-			message: err.msg()
+			message: printable_text(err.msg())
 		}
 	}
 }
@@ -307,7 +307,7 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 		return StatusError{
 			status: Status{
 				code:    .unknown
-				message: 'unexpected content-type `${ct}`'
+				message: printable_text('unexpected content-type `${ct}`')
 			}
 		}
 	}
@@ -347,7 +347,7 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 		return StatusError{
 			status: Status{
 				code:    .unknown
-				message: 'malformed grpc-status `${gs}`'
+				message: printable_text('malformed grpc-status `${gs}`')
 			}
 		}
 	}
@@ -363,7 +363,7 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 		return StatusError{
 			status: Status{
 				code:    code
-				message: percent_decode(h.get_custom('grpc-message') or { '' })
+				message: printable_text(percent_decode(h.get_custom('grpc-message') or { '' }))
 			}
 		}
 	}

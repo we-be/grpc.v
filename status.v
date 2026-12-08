@@ -87,6 +87,33 @@ fn percent_decode(s string) string {
 	return out.bytestr()
 }
 
+// printable_text replaces control characters (C0, DEL, C1) and invalid UTF-8
+// with U+FFFD: status messages carry peer text to terminals and logs, where an
+// escape sequence would run.
+fn printable_text(s string) string {
+	mut out := []u8{cap: s.len}
+	mut i := 0
+	for i < s.len {
+		n := utf8_char_len(s[i])
+		if i + n <= s.len && utf8.validate_str(s[i..i + n]) {
+			c := s[i]
+			is_c1 := n == 2 && c == 0xc2 && s[i + 1] < 0xa0
+			if !(n == 1 && (c < 0x20 || c == 0x7f)) && !is_c1 {
+				for j in 0 .. n {
+					out << s[i + j]
+				}
+				i += n
+				continue
+			}
+			i += n
+		} else {
+			i++
+		}
+		out << [u8(0xef), 0xbf, 0xbd]
+	}
+	return out.bytestr()
+}
+
 fn hex_val(c u8) int {
 	if c >= `0` && c <= `9` {
 		return int(c - `0`)
