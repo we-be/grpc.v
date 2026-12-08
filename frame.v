@@ -5,8 +5,9 @@ module grpc
 
 pub const frame_header_len = 5
 
-// Bound per-frame bookkeeping, including streams of empty messages.
-pub const max_frames = 1024
+// max_frames bounds the bookkeeping for one buffered stream: an empty
+// message is 5 bytes on the wire and many times that once decoded.
+pub const max_frames = 65536
 
 // max_frame_len rejects absurd lengths before allocating; gRPC's own default
 // receive limit is 4 MiB, we allow 32.

@@ -395,8 +395,10 @@ fn plain_response(status int, msg string) http.Response {
 	return resp
 }
 
-// Transport and status fields must have exactly one authoritative producer.
-fn reserved_metadata(key string) bool {
+// Keys the transport or the protocol owns, dropped from metadata in both
+// directions as grpc-go does: each has exactly one authoritative producer.
+fn reserved_metadata(name string) bool {
+	key := name.to_lower()
 	return key.starts_with(':') || key.starts_with('grpc-') || key in [
 		'content-length',
 		'content-type',
@@ -404,6 +406,7 @@ fn reserved_metadata(key string) bool {
 		'transfer-encoding',
 		'connection',
 		'keep-alive',
+		'proxy-connection',
 		'upgrade',
 		'te',
 		'trailer',

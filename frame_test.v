@@ -72,7 +72,7 @@ fn test_truncated_stream() {
 }
 
 fn test_frame_count_is_bounded() {
-	if _ := decode_frames([]u8{len: 1025 * frame_header_len}) {
+	if _ := decode_frames([]u8{len: (max_frames + 1) * frame_header_len}) {
 		assert false
 	}
 }

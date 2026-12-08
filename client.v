@@ -15,13 +15,6 @@ pub mut:
 	options  []CallOption        // default options applied before each call's own, e.g. ca_file
 }
 
-// reserved_metadata are headers the transport owns, dropped from call metadata
-// as grpc-go does: net.http turns host into :authority and trusts a caller's
-// content-length, and the rest frame the request or carry gRPC's controls.
-const reserved_metadata = ['host', 'content-length', 'content-type', 'te', 'transfer-encoding',
-	'connection', 'keep-alive', 'proxy-connection', 'upgrade', 'grpc-timeout', 'grpc-encoding',
-	'grpc-accept-encoding', 'grpc-status', 'grpc-message', 'grpc-status-details-bin']
-
 // unary sends one framed request to path ('/pkg.Service/Method') and returns
 // the single response payload plus response metadata. Client.metadata forms the
 // defaults; CallOptions layer on top (deadline, per-call metadata). Non-OK
@@ -97,8 +90,7 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		h.add_custom('grpc-timeout', encode_grpc_timeout(cfg.timeout))!
 	}
 	for k, vals in cfg.metadata {
-		lk := k.to_lower()
-		if lk.starts_with(':') || lk in reserved_metadata {
+		if reserved_metadata(k) {
 			continue
 		}
 		for v in vals {
@@ -117,6 +109,11 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		cert_key:       cfg.key_file
 		allow_redirect: false // a redirect would resend body and metadata wherever it points
 		max_retries:    1     // net.http replays failed h2 calls the server may already have run
+	}
+	if cfg.max_receive_bytes > 0 {
+		// the same cap for whatever a content-encoding inflates to: the
+		// first-byte check below cannot rule out every compressed stream
+		fc.max_total_decompressed_bytes = cfg.max_receive_bytes
 	}
 	mut guard := &RecvGuard{
 		limit: cfg.max_receive_bytes
