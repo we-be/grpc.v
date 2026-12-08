@@ -16,6 +16,9 @@ fn (mut s FakeService) call(path string, codec Codec, body []u8, mut ctx ServerC
 		'/t.Echo/Do' {
 			return body, true
 		}
+		'/t.Echo/Peer' {
+			return ctx.header('remote-addr').bytes(), true
+		}
 		'/t.Echo/Meta' {
 			// echo a request header into a response header + trailer, so
 			// tests can exercise the ServerContext round-trip without a socket
@@ -382,4 +385,38 @@ fn test_handler_error_with_ok_status_is_unknown() {
 	assert cs.body.contains('"code":"unknown"')
 	gs := grpc_error(status, ServerContext{})
 	assert (gs.trailers.get_custom('grpc-status') or { '' }) == '2'
+}
+
+fn test_connect_loopback_rejects_rebound_and_missing_hosts() {
+	mut s := server()
+	s.addr = '127.0.0.1:8123'
+	for host in ['attacker.example:8123', '', 'localhost:9999'] {
+		mut h := http.new_header()
+		h.add(.content_type, 'application/proto')
+		resp := s.handle(http.Request{ method: .post, host: host, url: '/t.Echo/Do', header: h })
+		assert resp.status_code == 421
+	}
+}
+
+fn test_request_peer_survives_a_full_header_table() {
+	mut h := http.new_header()
+	h.add(.content_type, 'application/proto')
+	for i in 0 .. 49 { h.add_custom('x-${i}', 'v')! }
+	mut s := server()
+	resp := s.handle(http.Request{ method: .post, url: '/t.Echo/Peer', remote_addr: '127.0.0.1:4242', header: h })
+	assert resp.body == '127.0.0.1:4242'
+}
+
+fn test_connect_loopback_and_explicit_hosts_are_accepted() {
+	mut s := server()
+	s.addr = '127.0.0.1:8123'
+	for host in ['localhost:8123', '127.0.0.1:8123', '[::1]:8123'] {
+		assert s.accepts_host(host)
+	}
+	s.allowed_hosts = ['service.example:8123']
+	assert s.accepts_host('SERVICE.EXAMPLE:8123')
+	assert !s.accepts_host('localhost:8123')
+	ctx := server_context(http.Request{ remote_addr: '127.0.0.1:1234', host: 'service.example:8123' })
+	assert ctx.peer == '127.0.0.1:1234'
+	assert ctx.authority == 'service.example:8123'
 }

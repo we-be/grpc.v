@@ -106,6 +106,8 @@ pub fn (mut s GrpcServer) http_server() !&http.Server {
 	if s.cert == '' {
 		srv.listener = net.listen_tcp(.ip, s.addr)!
 		srv.addr = srv.listener.addr()!.str()
+		s.addr = srv.addr
+		srv.handler = s
 	}
 	return srv
 }
@@ -118,8 +120,11 @@ pub fn (mut s GrpcServer) handle(req http.Request) http.Response {
 	if req.version != .v2_0 {
 		return plain_response(505, 'gRPC requires HTTP/2')
 	}
-	mut ctx := ServerContext{
-		request_headers: request_metadata(req.header)
+	mut ctx := server_context(req)
+	for host in req.header.values(.host) {
+		if req.host != '' && host.to_lower() != req.host.to_lower() {
+			return grpc_error(Status{ code: .invalid_argument, message: 'host differs from authority' }, ctx)
+		}
 	}
 	if req.method != .post {
 		return grpc_error(Status{ code: .internal, message: 'gRPC requires POST' }, ctx)

@@ -31,12 +31,17 @@ mut:
 	resp_trailers map[string][]string
 pub:
 	request_headers map[string][]string
+	// peer comes from the socket, independent of the bounded header table.
+	peer string
+	// authority is the transport Host / HTTP/2 :authority.
+	authority string
 }
 
 // header returns the first incoming value for a metadata key (case-insensitive),
 // or '' — the common single-value case. For the rare repeated key, read the
 // public `request_headers` map directly.
 pub fn (c &ServerContext) header(key string) string {
+	if key.to_lower() == 'remote-addr' { return c.peer }
 	vals := c.request_headers[key.to_lower()] or { return '' }
 	return if vals.len > 0 { vals[0] } else { '' }
 }
@@ -72,8 +77,10 @@ pub struct ConnectServer {
 pub mut:
 	addr     string
 	services []Service
-	cert     string
-	cert_key string
+	// Explicit authorities (host:port); loopback binds default to local names only.
+	allowed_hosts []string
+	cert          string
+	cert_key      string
 	// max_receive_bytes bounds allocation before reading an HTTP/1 body.
 	// 0 disables this limit.
 	max_receive_bytes       int           = 4 * 1024 * 1024
@@ -132,6 +139,8 @@ pub fn (mut s ConnectServer) http_server() !&http.Server {
 	if s.cert == '' {
 		srv.listener = net.listen_tcp(.ip, s.addr)!
 		srv.addr = srv.listener.addr()!.str()
+		s.addr = srv.addr
+		srv.handler = s
 	}
 	return srv
 }
@@ -139,6 +148,9 @@ pub fn (mut s ConnectServer) http_server() !&http.Server {
 // handle implements http.Handler; exposed so tests can drive it without
 // sockets
 pub fn (mut s ConnectServer) handle(req http.Request) http.Response {
+	if !s.accepts_host(req.host) {
+		return plain_response(421, 'unrecognized authority')
+	}
 	if req.method != .post {
 		return plain_response(405, 'Connect requires POST')
 	}
@@ -156,9 +168,7 @@ pub fn (mut s ConnectServer) handle(req http.Request) http.Response {
 			return connect_error_response(.unimplemented, 'compression is not supported', ServerContext{})
 		}
 	}
-	mut ctx := ServerContext{
-		request_headers: request_metadata(req.header)
-	}
+	mut ctx := server_context(req)
 	if s.max_receive_bytes > 0 && req.data.len > s.max_receive_bytes {
 		return connect_error_response(.resource_exhausted, receive_limit_message(req.data.len,
 			s.max_receive_bytes), ctx)
@@ -342,4 +352,25 @@ fn reserved_metadata(key string) bool {
 
 fn metadata_value(key string, value string) string {
 	return if key.ends_with('-bin') { encode_bin_header(value.bytes()) } else { value }
+}
+
+fn server_context(req http.Request) ServerContext {
+	return ServerContext{
+		request_headers: request_metadata(req.header)
+		peer:            req.remote_addr
+		authority:       req.host
+	}
+}
+
+fn (s &ConnectServer) accepts_host(authority string) bool {
+	host := authority.to_lower()
+	if s.allowed_hosts.len > 0 {
+		return host != '' && s.allowed_hosts.any(it.to_lower() == host)
+	}
+	if s.addr == '' { return true }
+	if host == '' { return false }
+	bind_host := s.addr.all_before_last(':').to_lower()
+	if bind_host !in ['localhost', '127.0.0.1', '[::1]'] { return true }
+	port := s.addr.all_after_last(':')
+	return host in ['localhost:${port}', '127.0.0.1:${port}', '[::1]:${port}']
 }

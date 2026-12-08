@@ -351,3 +351,12 @@ fn test_binary_metadata_is_encoded_and_decoded() {
 	h.add_custom('x-bin', 'AP8=,YQ')!
 	assert request_metadata(h)['x-bin'] == ['\x00\xff', 'a']
 }
+
+fn test_grpc_authority_must_agree_with_host() {
+	mut s := new_test_server()
+	mut req := grpc_request('/echo.Echo/Ok', 'x'.bytes())
+	req.host = 'tenant-a.example'
+	req.header.add(.host, 'tenant-b.example')
+	resp := s.handle(req)
+	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '3'
+}
