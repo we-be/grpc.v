@@ -9,16 +9,26 @@ module main
 import os
 import grpc
 import leveldb
+import sync
 
 const default_range_limit = 100
 const max_range_limit = 1000
+const max_range_bytes = 2 * 1024 * 1024
+const max_value_bytes = 1024 * 1024
+const max_key_bytes = 4096
 
 struct Store {
 mut:
 	db &leveldb.DB
+	// Handlers run concurrently; even leveldb reads mutate its caches.
+	mu             &sync.Mutex = &sync.Mutex{}
+	snapshot       []KeyValue
+	snapshot_valid bool
 }
 
 fn (mut s Store) get(mut ctx grpc.ServerContext, req GetRequest) !GetResponse {
+	s.mu.lock()
+	defer { s.mu.unlock() }
 	hit := s.db.get(req.key, leveldb.ReadOptions{})!
 	return GetResponse{
 		value: hit.value
@@ -27,25 +37,31 @@ fn (mut s Store) get(mut ctx grpc.ServerContext, req GetRequest) !GetResponse {
 }
 
 fn (mut s Store) put(mut ctx grpc.ServerContext, req PutRequest) !PutResponse {
-	if req.key.len == 0 {
+	s.mu.lock()
+	defer { s.mu.unlock() }
+	if req.key.len == 0 || req.key.len > max_key_bytes || req.value.len > max_value_bytes {
 		return grpc.StatusError{
 			status: grpc.Status{
 				code:    .invalid_argument
-				message: 'key must not be empty'
+				message: 'key or value exceeds demo limits'
 			}
 		}
 	}
 	replaced := s.db.has(req.key, leveldb.ReadOptions{})!
 	s.db.put(req.key, req.value, leveldb.WriteOptions{})!
+	s.snapshot_valid = false
 	return PutResponse{
 		replaced: replaced
 	}
 }
 
 fn (mut s Store) delete(mut ctx grpc.ServerContext, req DeleteRequest) !DeleteResponse {
+	s.mu.lock()
+	defer { s.mu.unlock() }
 	existed := s.db.has(req.key, leveldb.ReadOptions{})!
 	if existed {
 		s.db.delete(req.key, leveldb.WriteOptions{})!
+		s.snapshot_valid = false
 	}
 	return DeleteResponse{
 		existed: existed
@@ -65,6 +81,8 @@ fn lt(a []u8, b []u8) bool {
 }
 
 fn (mut s Store) range(mut ctx grpc.ServerContext, req RangeRequest) !RangeResponse {
+	s.mu.lock()
+	defer { s.mu.unlock() }
 	mut limit := int(req.limit)
 	if limit <= 0 {
 		limit = default_range_limit
@@ -72,36 +90,46 @@ fn (mut s Store) range(mut ctx grpc.ServerContext, req RangeRequest) !RangeRespo
 	if limit > max_range_limit {
 		limit = max_range_limit
 	}
-	mut it := s.db.new_iterator(leveldb.ReadOptions{})!
-	mut ok := if req.start.len > 0 { it.seek(req.start) } else { it.first() }
-	mut resp := RangeResponse{}
-	for ok && it.valid() {
-		k := it.key()
-		if req.end.len > 0 && !lt(k, req.end) {
-			break
+	// Reuse the sorted snapshot until a successful mutation invalidates it.
+	if !s.snapshot_valid {
+		mut it := s.db.new_iterator(leveldb.ReadOptions{})!
+		s.snapshot = []KeyValue{}
+		for ok := it.first(); ok; ok = it.next() {
+			s.snapshot << KeyValue{ key: it.key().clone(), value: it.value().clone() }
 		}
-		if resp.kvs.len >= limit {
+		s.snapshot_valid = true
+	}
+	mut lo := 0
+	mut hi := s.snapshot.len
+	for lo < hi {
+		mid := (lo + hi) / 2
+		if lt(s.snapshot[mid].key, req.start) { lo = mid + 1 } else { hi = mid }
+	}
+	mut resp := RangeResponse{}
+	mut size := 0
+	for i in lo .. s.snapshot.len {
+		kv := s.snapshot[i]
+		if req.end.len > 0 && !lt(kv.key, req.end) { break }
+		if resp.kvs.len >= limit || size + kv.key.len + kv.value.len > max_range_bytes {
 			resp.more = true
 			break
 		}
-		resp.kvs << KeyValue{
-			key:   k.clone()
-			value: it.value().clone()
-		}
-		ok = it.next()
+		size += kv.key.len + kv.value.len
+		resp.kvs << KeyValue{ key: kv.key.clone(), value: kv.value.clone() }
 	}
 	return resp
 }
 
 fn main() {
 	dir := if os.args.len > 1 { os.args[1] } else { 'kvd.db' }
-	addr := if os.args.len > 2 { os.args[2] } else { ':8181' }
+	addr := if os.args.len > 2 { os.args[2] } else { '127.0.0.1:8181' }
 	mut db := leveldb.open(dir, leveldb.Options{}) or { panic('cannot open ${dir}: ${err}') }
 	defer {
 		db.close() or {}
 	}
 	mut srv := grpc.ConnectServer{
-		addr: addr
+		addr:              addr
+		max_receive_bytes: 2 * 1024 * 1024
 	}
 	srv.mount(KVDService{
 		h: Store{
