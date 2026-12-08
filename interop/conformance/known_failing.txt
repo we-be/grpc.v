@@ -1,3 +1,17 @@
 # Conformance cases we knowingly do not pass yet, with why. The runner
 # REQUIRES these to fail (and fails if one starts passing), so this doubles as
 # a to-do list: delete a line the day we fix it.
+
+# V 0.5.3 rejects chunked HTTP/1 requests before dispatch (400). These cases
+# send empty messages or raw requests with unknown body lengths.
+Basic/HTTPVersion:1/Protocol:PROTOCOL_CONNECT/Codec:CODEC_PROTO/Compression:COMPRESSION_IDENTITY/TLS:false/unimplemented
+Connect Unexpected Requests/HTTPVersion:1/TLS:false/unexpected-codec
+Connect Unexpected Requests/HTTPVersion:1/TLS:false/unexpected-compression
+Connect Unexpected Requests/HTTPVersion:1/TLS:false/unexpected-uri
+Connect Unexpected Requests/HTTPVersion:1/TLS:false/unexpected-verb
+Server Empty Requests/HTTPVersion:1/Protocol:PROTOCOL_CONNECT/TLS:false/unary/empty-request
+Unexpected Requests/HTTPVersion:1/Protocol:PROTOCOL_CONNECT/TLS:false/unexpected-content-type
+
+# The pre-allocation body cap sends plain HTTP 413, before a Connect error
+# with resource_exhausted can be generated. Keep the allocation bound enabled.
+Server Message Size/HTTPVersion:1/Protocol:PROTOCOL_CONNECT/Compression:COMPRESSION_IDENTITY/TLS:false/unary/request-exceeds-server-limit

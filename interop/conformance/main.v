@@ -80,8 +80,14 @@ fn apply_and_build(mut ctx grpc.ServerContext, def UnaryResponseDefinition, req_
 		}
 	}
 	if def.response_delay_ms > 0 {
-		time.sleep(i64(def.response_delay_ms) * time.millisecond)
+		delay := time.Duration(def.response_delay_ms) * time.millisecond
+		if remaining := ctx.remaining_timeout() {
+			time.sleep(if remaining < delay { remaining } else { delay })
+		} else {
+			time.sleep(delay)
+		}
 	}
+	ctx.check_deadline()!
 	info := build_request_info(ctx, req_any)
 	if resp := def.response {
 		if resp is UnaryResponseDefinition_Error {
@@ -187,66 +193,42 @@ fn main() {
 		exit(1)
 	}
 
-	mut srv := &http.Server{
-		addr:                 '127.0.0.1:0'
-		show_startup_message: false // stdout must carry only the framed handshake
-		// V's server gives each connection a worker thread for its whole life,
-		// and an h2c connection lives as long as the client keeps it. The
-		// runner's grpc-go client dials a connection per case and runs cases
-		// in parallel, so the default (one worker per CPU — four on a CI
-		// runner) leaves later connections waiting out the client's 5 s ready
-		// timeout. Enough workers for every connection the runner can hold open.
-		worker_num:           64
-	}
 	limit := int(compat.message_receive_limit)
 	if compat.protocol == .protocol_grpc {
-		// native gRPC over prior-knowledge h2c; the HTTP/1.1 keep-alive cap
-		// below is beside the point on a multiplexed connection
 		mut gs := grpc.GrpcServer{
-			max_receive_bytes: limit
+			addr:                 '127.0.0.1:0'
+			max_receive_bytes:    limit
+			// The runner keeps a connection per case; use the public worker option.
+			worker_num:           64
+			show_startup_message: false
+			on_running:           announce_server
 		}
-		gs.mount(ConformanceServiceService{
-			h: ConformanceHandler{}
-		})
-		srv.handler = gs
-		srv.enable_http2 = true
+		gs.mount(ConformanceServiceService{ h: ConformanceHandler{} })
+		gs.listen_and_serve() or {
+			eprintln('conformance harness: ${err}')
+			exit(1)
+		}
 	} else {
 		mut cs := grpc.ConnectServer{
-			max_receive_bytes: limit
+			addr:                 '127.0.0.1:0'
+			max_receive_bytes:    limit
+			worker_num:           64
+			show_startup_message: false
+			on_running:           announce_server
 		}
-		cs.mount(ConformanceServiceService{
-			h: ConformanceHandler{}
-		})
-		srv.handler = cs
-		// One request per connection. The official runner drives the server over
-		// HTTP/1.1 keep-alive with connection reuse, and V's http.Server
-		// intermittently tears down a reused connection on the error-response
-		// path — the runner then sees "server closed idle connection" /
-		// "unexpected EOF" and a random error case flakes red (~50% on Linux).
-		// The error frames are well-formed (Content-Length + body verified, and a
-		// plain Go net/http pooling client reuses them cleanly), so this is a V
-		// stdlib keep-alive race, not a protocol bug. Serving one request per
-		// connection sidesteps the reuse race and makes the gate deterministic;
-		// real ConnectServer users still get keep-alive via listen_and_serve.
-		srv.max_keep_alive_requests = 1
+		cs.mount(ConformanceServiceService{ h: ConformanceHandler{} })
+		cs.listen_and_serve() or {
+			eprintln('conformance harness: ${err}')
+			exit(1)
+		}
 	}
-	spawn srv.listen_and_serve()
-	srv.wait_till_running() or {
-		eprintln('conformance harness: server did not start: ${err}')
-		exit(1)
-	}
-	// after binding, http.Server rewrites addr to the real host:port
-	host := srv.addr.all_before_last(':')
-	port := srv.addr.all_after_last(':').u32()
-	write_msg(ServerCompatResponse{
-		host: host
-		port: port
-	}.encode())
+}
 
-	// serve until the runner kills us
-	for {
-		time.sleep(time.second)
-	}
+fn announce_server(mut srv http.Server) {
+	write_msg(ServerCompatResponse{
+		host: srv.addr.all_before_last(':')
+		port: srv.addr.all_after_last(':').u32()
+	}.encode())
 }
 
 // read_msg reads one 4-byte big-endian length-prefixed message from stdin.
