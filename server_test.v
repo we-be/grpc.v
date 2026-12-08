@@ -1,6 +1,8 @@
 module grpc
 
 import net.http
+import net
+import time
 
 // echoes the body back for one path, errors for another
 struct FakeService {
@@ -280,4 +282,77 @@ fn test_receive_limit_zero_is_unlimited() {
 	resp := post(mut s, '/t.Echo/Do', 'application/proto', big)
 	assert resp.status_code == 200
 	assert resp.body.len == big.len
+}
+
+fn test_connect_default_receive_limit_is_bounded() {
+	mut s := server()
+	resp := post(mut s, '/t.Echo/Do', 'application/proto', 'x'.repeat(4 * 1024 * 1024 + 1))
+	assert resp.status_code == 429
+}
+
+fn test_servers_report_bind_failure() {
+	mut occupied := net.listen_tcp(.ip, '127.0.0.1:0')!
+	defer { occupied.close() or {} }
+	addr := occupied.addr()!.str()
+	mut gs := GrpcServer{ addr: addr }
+	if _ := gs.listen_and_serve() {
+		assert false
+	}
+	mut cs := ConnectServer{ addr: addr }
+	if _ := cs.listen_and_serve() {
+		assert false
+	}
+}
+
+fn assert_body_head_rejected(mut srv http.Server, size string) ! {
+	spawn srv.listen_and_serve()
+	srv.wait_till_running()!
+	defer { srv.close() }
+	mut conn := net.dial_tcp(srv.addr)!
+	defer { conn.close() or {} }
+	conn.set_read_timeout(2 * time.second)
+	conn.write_string('POST /t.Echo/Do HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${size}\r\n\r\n')!
+	mut buf := []u8{len: 256}
+	n := conn.read(mut buf)!
+	assert buf[..n].bytestr().starts_with('HTTP/1.1 413 ')
+}
+
+fn test_http1_body_limits_reject_declared_length_before_reading() {
+	for size in ['65', '2147483647'] {
+		mut cs := ConnectServer{
+			addr:                 '127.0.0.1:0'
+			max_receive_bytes:    64
+			worker_num:           1
+			show_startup_message: false
+		}
+		mut ch := cs.http_server()!
+		assert ch.max_http1_request_body_size == 64
+		assert_body_head_rejected(mut ch, size)!
+		mut gs := GrpcServer{
+			addr:                 '127.0.0.1:0'
+			max_receive_bytes:    59
+			worker_num:           1
+			show_startup_message: false
+		}
+		mut gh := gs.http_server()!
+		assert gh.max_http1_request_body_size == 64
+		assert_body_head_rejected(mut gh, size)!
+	}
+}
+
+fn test_connect_tls_configuration_is_forwarded_and_requires_a_pair() {
+	mut s := ConnectServer{
+		addr:                   '127.0.0.1:0'
+		cert:                   'certificate PEM'
+		cert_key:               'private key PEM'
+		in_memory_verification: true
+	}
+	h := s.http_server()!
+	assert h.cert == s.cert
+	assert h.cert_key == s.cert_key
+	assert h.in_memory_verification
+	s.cert_key = ''
+	if _ := s.http_server() {
+		assert false
+	}
 }

@@ -1,6 +1,9 @@
 module grpc
 
 import net.http
+import net
+import time
+import runtime
 import encoding.base64
 import protobuf
 
@@ -15,6 +18,8 @@ import protobuf
 // streaming-handler API).
 
 const grpc_content_type = 'application/grpc+proto'
+
+const grpc_transport_body_limit = 8 * 1024 * 1024
 
 // GrpcService is the native-gRPC dispatch a generated <Name>Service satisfies
 // (alongside Service, the Connect one): a list of request message payloads in,
@@ -34,10 +39,20 @@ pub mut:
 	// the server runs cleartext h2c — what insecure gRPC clients use.
 	cert     string
 	cert_key string
-	// max_receive_bytes caps each request message: a larger one is rejected
-	// with resource_exhausted before any handler runs. 0 means no limit beyond
-	// the frame decoder's max_frame_len.
-	max_receive_bytes int
+	// max_receive_bytes caps each message; 0 disables the application limit.
+	// V's HTTP/2 transport still caps the entire framed body at 8 MiB.
+	max_receive_bytes       int           = 4 * 1024 * 1024
+	read_timeout            time.Duration = 5 * time.second
+	read_header_timeout     time.Duration = 5 * time.second
+	write_timeout           time.Duration = 5 * time.second
+	accept_timeout          time.Duration = time.second
+	tls_handshake_timeout   time.Duration = 5 * time.second
+	worker_num              int           = runtime.nr_jobs()
+	pool_channel_slots      int           = 64
+	max_keep_alive_requests int           = 10
+	in_memory_verification  bool
+	show_startup_message    bool                 = true
+	on_running              fn (mut http.Server) = unsafe { nil }
 }
 
 pub fn (mut s GrpcServer) mount(svc GrpcService) {
@@ -45,14 +60,54 @@ pub fn (mut s GrpcServer) mount(svc GrpcService) {
 }
 
 pub fn (mut s GrpcServer) listen_and_serve() ! {
-	mut srv := http.Server{
-		addr:         s.addr
-		handler:      s
-		enable_http2: true
-		cert:         s.cert
-		cert_key:     s.cert_key
-	}
+	mut srv := s.http_server()!
 	srv.listen_and_serve()
+	return error('GrpcServer: server stopped or failed to start')
+}
+
+// http_server constructs the same configured transport used by listen_and_serve.
+// The caller owns the listener and must close it if it does not start serving.
+pub fn (mut s GrpcServer) http_server() !&http.Server {
+	if (s.cert == '') != (s.cert_key == '') {
+		return error('GrpcServer: TLS needs both cert and cert_key')
+	}
+	if s.max_receive_bytes < 0 || s.worker_num <= 0 || s.pool_channel_slots < 0
+		|| s.max_keep_alive_requests < 0 {
+		return error('GrpcServer: invalid server limit')
+	}
+	if s.max_receive_bytes > grpc_transport_body_limit - frame_header_len {
+		return error('GrpcServer: receive limit exceeds the HTTP/2 body ceiling')
+	}
+	body_limit := if s.max_receive_bytes > 0 {
+		s.max_receive_bytes + frame_header_len
+	} else {
+		grpc_transport_body_limit
+	}
+	mut srv := &http.Server{
+		addr:                        s.addr
+		handler:                     s
+		cert:                        s.cert
+		cert_key:                    s.cert_key
+		in_memory_verification:      s.in_memory_verification
+		read_timeout:                s.read_timeout
+		read_header_timeout:         s.read_header_timeout
+		write_timeout:               s.write_timeout
+		accept_timeout:              s.accept_timeout
+		tls_handshake_timeout:       s.tls_handshake_timeout
+		worker_num:                  s.worker_num
+		pool_channel_slots:          s.pool_channel_slots
+		max_keep_alive_requests:     s.max_keep_alive_requests
+		show_startup_message:        s.show_startup_message
+		on_running:                  s.on_running
+		max_http1_request_body_size: body_limit
+		enable_http2:                true
+	}
+	// V's TLS listener binds internally; an early return is reported by listen_and_serve.
+	if s.cert == '' {
+		srv.listener = net.listen_tcp(.ip, s.addr)!
+		srv.addr = srv.listener.addr()!.str()
+	}
+	return srv
 }
 
 // handle implements http.Handler; exposed so tests can drive it without
@@ -60,6 +115,9 @@ pub fn (mut s GrpcServer) listen_and_serve() ! {
 // grpc-status trailer — so even failures go out through grpc_error, never an
 // HTTP error code.
 pub fn (mut s GrpcServer) handle(req http.Request) http.Response {
+	if req.version != .v2_0 {
+		return plain_response(505, 'gRPC requires HTTP/2')
+	}
 	mut ctx := ServerContext{
 		request_headers: request_metadata(req.header)
 	}
@@ -89,6 +147,9 @@ pub fn (mut s GrpcServer) handle(req http.Request) http.Response {
 		}, ctx)
 		resp.header.add_custom('grpc-accept-encoding', 'identity') or {}
 		return resp
+	}
+	if req.data.len > grpc_transport_body_limit {
+		return grpc_error(Status{ code: .resource_exhausted }, ctx)
 	}
 	// unary + client-streaming both arrive as one or more length-prefixed
 	// request messages in the body

@@ -58,10 +58,11 @@ fn grpc_request_multi(path string, payloads [][]u8) http.Request {
 		body << encode_frame(p, false)
 	}
 	return http.Request{
-		method: .post
-		url:    path
-		header: h
-		data:   body.bytestr()
+		version: .v2_0
+		method:  .post
+		url:     path
+		header:  h
+		data:    body.bytestr()
 	}
 }
 
@@ -151,10 +152,11 @@ fn grpc_request_with(path string, content_type string, extra map[string]string, 
 		h.add_custom(k, v) or { panic(err) }
 	}
 	return http.Request{
-		method: .post
-		url:    path
-		header: h
-		data:   body.bytestr()
+		version: .v2_0
+		method:  .post
+		url:     path
+		header:  h
+		data:    body.bytestr()
 	}
 }
 
@@ -274,4 +276,41 @@ fn test_grpc_receive_limit_checks_each_message() {
 	// every message within the limit is served
 	ok := s.handle(grpc_request_multi('/echo.Echo/Ok', ['a'.bytes(), 'bb'.bytes()]))
 	assert (ok.trailers.get_custom('grpc-status') or { '' }) == '0'
+}
+
+fn test_grpc_http1_is_rejected_before_dispatch() {
+	mut s := new_test_server()
+	mut req := grpc_request('/echo.Echo/Ok', 'x'.bytes())
+	req.version = .v1_1
+	resp := s.handle(req)
+	assert resp.status_code == 505
+}
+
+fn test_grpc_incomplete_tls_configuration_fails() {
+	for cert in [true, false] {
+		mut s := GrpcServer{
+			addr:     'invalid address'
+			cert:     if cert { 'missing.pem' } else { '' }
+			cert_key: if cert { '' } else { 'missing.pem' }
+		}
+		if _ := s.listen_and_serve() {
+			assert false
+		}
+	}
+}
+
+fn test_grpc_default_receive_limit_is_bounded() {
+	mut s := new_test_server()
+	resp := s.handle(grpc_request('/echo.Echo/Ok', []u8{len: 4 * 1024 * 1024 + 1}))
+	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '8'
+}
+
+fn test_grpc_receive_limit_above_transport_ceiling_fails_startup() {
+	mut s := GrpcServer{
+		addr:              '127.0.0.1:0'
+		max_receive_bytes: 16 * 1024 * 1024
+	}
+	if _ := s.http_server() {
+		assert false
+	}
 }
