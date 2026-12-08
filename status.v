@@ -1,5 +1,7 @@
 module grpc
 
+import encoding.utf8
+
 // Code is a gRPC status code, carried in the grpc-status trailer as an integer.
 pub enum Code {
 	ok                  = 0
@@ -124,6 +126,22 @@ fn hex_digit(n u8) u8 {
 fn normalize_error_status(s Status) Status {
 	return Status{
 		...s
-		code: if s.code == .ok { Code.unknown } else { s.code }
+		code:    if s.code == .ok { Code.unknown } else { s.code }
+		message: safe_status_message(s.message)
 	}
+}
+
+// Bound reflected errors and keep status protobufs and JSON valid UTF-8.
+fn safe_status_message(message string) string {
+	mut out := []u8{cap: 8192}
+	mut i := 0
+	for i < message.len {
+		mut r, size := utf8.decode_rune_at(message, i)
+		if (r < 0x20 && r !in [`\t`, `\n`]) || r == 0x7f { r = 0xfffd }
+		encoded := r.str()
+		if out.len + encoded.len > 8192 { break }
+		out << encoded.bytes()
+		i += size
+	}
+	return out.bytestr()
 }

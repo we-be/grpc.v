@@ -348,6 +348,7 @@ fn plain_response(status int, msg string) http.Response {
 		body:         msg
 	}
 	resp.header.add(.content_type, 'text/plain')
+	resp.header.add(.x_content_type_options, 'nosniff')
 	resp.header.add(.content_length, msg.len.str())
 	return resp
 }

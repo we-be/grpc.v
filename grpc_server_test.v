@@ -360,3 +360,37 @@ fn test_grpc_authority_must_agree_with_host() {
 	resp := s.handle(req)
 	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '3'
 }
+
+fn test_grpc_error_message_and_details_are_valid_utf8() {
+	bad := Status{ code: .internal, message: '\xff' }
+	resp := grpc_error(bad, ServerContext{})
+	assert percent_decode(resp.trailers.get_custom('grpc-message') or { '' }) == '�'
+	mut d := protobuf.Decoder{ buf: encode_rpc_status(bad) }
+	for d.more() {
+		field, wt := d.read_tag()!
+		if field == 2 {
+			assert d.read_string()! == '�'
+		} else {
+			d.skip(wt)!
+		}
+	}
+}
+
+fn test_grpc_detail_type_url_is_not_prefixed_twice() {
+	mut d := protobuf.Decoder{
+		buf: encode_rpc_status(Status{
+			code:    .internal
+			details: [ErrorDetail{ type_name: 'example.com/test.Detail' }]
+		})
+	}
+	for d.more() {
+		field, wt := d.read_tag()!
+		if field == 3 {
+			mut any := protobuf.Decoder{ buf: d.read_bytes()! }
+			_, _ := any.read_tag()!
+			assert any.read_string()! == 'example.com/test.Detail'
+		} else {
+			d.skip(wt)!
+		}
+	}
+}

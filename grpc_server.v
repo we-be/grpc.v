@@ -264,7 +264,8 @@ fn grpc_error(raw Status, ctx ServerContext) http.Response {
 // the grpc-status-details-bin trailer so typed error details reach the client.
 // Each ErrorDetail becomes an Any whose type_url is the conventional
 // `type.googleapis.com/` plus the detail's fully-qualified proto name.
-fn encode_rpc_status(status Status) []u8 {
+fn encode_rpc_status(raw Status) []u8 {
+	status := Status{ ...raw, message: safe_status_message(raw.message) }
 	mut e := protobuf.Encoder{}
 	if status.code != .ok {
 		e.write_int32_field(1, int(status.code))
@@ -274,7 +275,11 @@ fn encode_rpc_status(status Status) []u8 {
 	}
 	for d in status.details {
 		mut a := protobuf.Encoder{}
-		a.write_string_field(1, 'type.googleapis.com/' + d.type_name)
+		a.write_string_field(1, if d.type_name.contains('/') {
+			d.type_name
+		} else {
+			'type.googleapis.com/' + d.type_name
+		})
 		if d.value.len > 0 {
 			a.write_bytes_field(2, d.value)
 		}

@@ -483,3 +483,14 @@ fn test_json_structural_guard_ignores_string_contents() {
 	assert json_structurals_within_limit('{"s":"[,\\\"{:"}', 2)
 	assert !json_structurals_within_limit('[0,0,0]', 2)
 }
+
+fn test_connect_errors_have_bounded_valid_text() {
+	resp := connect_error(Status{ code: .internal, message: '\xff\x1b' + 'x'.repeat(10000) }, ServerContext{})
+	assert !resp.body.contains('\xff')
+	assert !resp.body.contains('\\u001b')
+	assert resp.body.len < 9000
+	mut s := server()
+	unsupported := post(mut s, '/t.Echo/Do', 'text/html', '')
+	assert (unsupported.header.get(.x_content_type_options) or { '' }) == 'nosniff'
+	assert !unsupported.body.contains('text/html')
+}
