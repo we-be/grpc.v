@@ -499,3 +499,21 @@ fn test_expired_deadline_not_sent() {
 	}
 	assert p.hits.len == 0
 }
+
+fn test_client_errors_are_status_errors() {
+	mut bad_flag := encode_frame('a'.bytes(), false)
+	bad_flag << [u8(9), 0, 0, 0, 0]
+	expect_status(200, hdr(ok_hdr), bad_flag, .internal, '')
+	expect_status(200, hdr(ok_hdr), [u8(0), 0, 0], .internal, '')
+	expect_status(200, hdr(ok_hdr), [u8(0), 0x7f, 0xff, 0xff, 0xff], .resource_exhausted, '')
+	// a metadata value the transport refuses, caught before any I/O
+	mut c := Client{
+		base_url: 'https://127.0.0.1:1'
+	}
+	if _ := c.unary('/t.T/M', []u8{}, header('x-k', 'a\r\nb')) {
+		assert false, 'CR LF in metadata accepted'
+	} else {
+		assert err is StatusError
+		assert (err as StatusError).status.code == .internal
+	}
+}

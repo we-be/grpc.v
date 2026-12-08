@@ -94,16 +94,18 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 	}
 	mut h := http.new_header()
 	h.add(.content_type, 'application/grpc+proto')
-	h.add_custom('te', 'trailers')!
+	h.add_custom('te', 'trailers') or { return metadata_error('te', err) }
 	if cfg.timeout > 0 {
-		h.add_custom('grpc-timeout', encode_grpc_timeout(cfg.timeout))!
+		h.add_custom('grpc-timeout', encode_grpc_timeout(cfg.timeout)) or {
+			return metadata_error('grpc-timeout', err)
+		}
 	}
 	for k, vals in cfg.metadata {
 		if reserved_metadata(k) {
 			continue
 		}
 		for v in vals {
-			h.add_custom(k, v)!
+			h.add_custom(k, v) or { return metadata_error(k, err) }
 		}
 	}
 	mut fc := http.FetchConfig{
@@ -381,9 +383,14 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 	mut payloads := [][]u8{}
 	mut off := 0
 	for off < body.len && (max_msgs == 0 || payloads.len <= max_msgs) {
-		f, n := decode_frame(body[off..])!
+		f, n := decode_frame(body[off..]) or { return frame_error(err) }
 		if n == 0 {
-			return error('grpc: truncated frame at offset ${off}')
+			return StatusError{
+				status: Status{
+					code:    .internal
+					message: 'truncated frame at offset ${off}'
+				}
+			}
 		}
 		if f.compressed {
 			return StatusError{
@@ -397,6 +404,31 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 		off += n
 	}
 	return payloads
+}
+
+// metadata_error reports a request header net.http refuses (a bad name, CR or
+// LF in a value, too many fields) as the StatusError every call returns.
+fn metadata_error(key string, err IError) StatusError {
+	return StatusError{
+		status: Status{
+			code:    .internal
+			message: printable_text('metadata `${key}`: ${err.msg()}')
+		}
+	}
+}
+
+// frame_error keeps decode_frame's own status (resource_exhausted for an
+// oversized frame) and makes any other framing fault internal.
+fn frame_error(err IError) StatusError {
+	if err is StatusError {
+		return err
+	}
+	return StatusError{
+		status: Status{
+			code:    .internal
+			message: err.msg()
+		}
+	}
 }
 
 // parse_unary_response is parse_response constrained to exactly one message.
