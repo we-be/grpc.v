@@ -62,15 +62,7 @@ pub fn (mut c Client) client_stream(path string, msgs [][]u8, opts ...CallOption
 // metadata), POST the already-framed body, and return the raw response. A fired
 // deadline or any transport failure surfaces as a StatusError.
 fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, http.Header, []u8) {
-	mut cfg := CallConfig{
-		metadata: c.metadata.clone()
-	}
-	for o in c.options {
-		o(mut cfg)
-	}
-	for o in opts {
-		o(mut cfg)
-	}
+	cfg := c.call_config(opts)
 	mut h := http.new_header()
 	h.add(.content_type, 'application/grpc+proto')
 	h.add_custom('te', 'trailers')!
@@ -108,6 +100,27 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		return transport_error(err, deadline_hit)
 	}
 	return resp.status_code, resp.header, resp.body.bytes()
+}
+
+// call_config resolves one call's config: the client's metadata and options,
+// then the call's own.
+fn (c &Client) call_config(opts []CallOption) CallConfig {
+	// deep copy: map.clone() shares the value arrays, so one call's appends
+	// could land in another's
+	mut md := map[string][]string{}
+	for k, v in c.metadata {
+		md[k] = v.clone()
+	}
+	mut cfg := CallConfig{
+		metadata: md
+	}
+	for o in c.options {
+		o(mut cfg)
+	}
+	for o in opts {
+		o(mut cfg)
+	}
+	return cfg
 }
 
 // transport_error maps a failed fetch to a gRPC status: a fired deadline to

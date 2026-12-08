@@ -288,3 +288,13 @@ fn test_failed_call_not_replayed() {
 	c.unary('/t.T/M', 'put'.bytes()) or {}
 	assert p.hits.len == 1
 }
+
+fn test_call_metadata_not_aliased() {
+	mut c := Client{}
+	c.metadata['x-k'] << 'D' // leaves spare capacity a shallow copy would share
+	a := c.call_config([header('x-k', 'A')])
+	b := c.call_config([header('x-k', 'B')])
+	assert a.metadata['x-k'] == ['D', 'A']
+	assert b.metadata['x-k'] == ['D', 'B']
+	assert c.metadata['x-k'] == ['D']
+}
