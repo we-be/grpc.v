@@ -13,27 +13,21 @@ cd "$(dirname "$0")"
 
 command -v go >/dev/null || { echo "go toolchain required"; exit 1; }
 
-# vpbgen from ~/.vmodules/protobuf (CI layout) or a sibling checkout
-if [ -d "$HOME/.vmodules/protobuf/cmd/vpbgen" ]; then
-  pbgen="$HOME/.vmodules/protobuf/cmd/vpbgen"
-elif [ -d "../../../protobuf/cmd/vpbgen" ]; then
-  pbgen="../../../protobuf/cmd/vpbgen"
-else
-  echo "cannot find protobuf.v's vpbgen (checked ~/.vmodules/protobuf and ../../../protobuf)"
-  exit 1
-fi
-
-# messages from the package-scoped entry (short, dedup'd names); service glue
-# from service.proto (the ConformanceService lives there, streaming skipped)
-v run "$pbgen" -m main -json -I proto -o conformance_pb.v proto/harness_entry.proto >/dev/null
-v run "$pbgen" -m main -json -I proto -grpc conformance_grpc.v \
+V="${V:-v}"
+: "${VMODULES:?set VMODULES to the modules used by this checkout}"
+pbgen="$VMODULES/protobuf/cmd/vpbgen"
+tmp=$(mktemp -d)
+trap 'rm -rf "${tmp:?}"' EXIT
+cp ./*.v "$tmp/"
+"$V" run "$pbgen" -m main -json -I proto -o "$tmp/conformance_pb.v" proto/harness_entry.proto >/dev/null
+"$V" run "$pbgen" -m main -json -I proto -grpc "$tmp/conformance_grpc.v" \
   proto/connectrpc/conformance/v1/service.proto >/dev/null
+"$V" -o "$tmp/conf-harness" "$tmp"
 
-v -o /tmp/conf-harness .
-
-GOBIN="$PWD/.bin" go install connectrpc.com/conformance/cmd/connectconformance@v1.0.5
-./.bin/connectconformance --mode server --conf config.yaml \
-  --known-failing @known_failing.txt -- /tmp/conf-harness
+runner="${CONNECTCONFORMANCE:-$(command -v connectconformance || true)}"
+[ -n "$runner" ] || { echo "connectconformance v1.0.5 required" >&2; exit 1; }
+"$runner" --mode server --conf config.yaml \
+  --known-failing @known_failing.txt -- "$tmp/conf-harness"
 echo "Connect conformance OK"
 
 # -p 1: V's HTTP/2 server advertises SETTINGS_MAX_CONCURRENT_STREAMS = 1 and
@@ -42,6 +36,6 @@ echo "Connect conformance OK"
 # refused POST whose body is already written cannot be retried, so those RPCs
 # come back unavailable on the client side (4 of 64, measured) with nothing
 # wrong in the gRPC exchange. One RPC at a time keeps the gate about gRPC.
-./.bin/connectconformance --mode server --conf config_grpc.yaml -p 1 \
-  --known-failing @known_failing_grpc.txt -- /tmp/conf-harness
+"$runner" --mode server --conf config_grpc.yaml -p 1 \
+  --known-failing @known_failing_grpc.txt -- "$tmp/conf-harness"
 echo "gRPC conformance OK"

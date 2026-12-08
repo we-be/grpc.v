@@ -5,12 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+    timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     # v fmt/test recurse from the workspace root — keep our tree in a
     # subdir so nothing else checked out there ever meets them
@@ -18,43 +22,45 @@ jobs:
       run:
         working-directory: repo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: repo
+          persist-credentials: false
 
-      # no V release builds on current runners, so we pin a master commit,
-      # built from the vc snapshot published just before it: setup-v's
-      # `make` bootstraps through whatever vlang/vc publishes today, and
-      # that rots pins (vlang/v#32312). See .github/setup-v.sh.
       - name: Setup V
         run: ./.github/setup-v.sh
 
       # the interop suites build grpc-go / connect-go reference peers
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: stable
+          go-version: '1.27.4'
           cache: false
+
+      - name: Setup protoc
+        uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
+        with:
+          version: '34.1'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Go generators
+        run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.20.0
+          go install connectrpc.com/conformance/cmd/connectconformance@v1.0.5
 
       - name: Link modules into vmodules
         run: |
+          echo "VMODULES=$HOME/.vmodules" >> "$GITHUB_ENV"
           mkdir -p ~/.vmodules
           ln -s "$PWD" ~/.vmodules/grpc
-          git clone --depth 1 https://github.com/we-be/protobuf.v ~/.vmodules/protobuf
-          # a tag, not HEAD: kvd broke when leveldb's get/has became fallible
-          git clone --depth 1 --branch v0.1.1 https://github.com/vlang/leveldb ~/.vmodules/leveldb
-
-      # vfmt switched to the v3 formatter backend upstream (vlang/v#28176,
-      # 2026-08-28) and is still growing features back: it re-expands
-      # single-line match arms, drops struct field-comment alignment, and
-      # emits `fn(` in fn type declarations. V's own vlib does not pass
-      # `v fmt -verify` under it either, so reformatting our tree to match
-      # would churn every file to satisfy a formatter that is still moving.
-      # Advisory until upstream has vlib formatted with it — then reformat
-      # once, in its own commit, and make this blocking again.
-      - name: Check formatting
-        run: v fmt -verify .
-        continue-on-error: true
+          git init ~/.vmodules/protobuf
+          git -C ~/.vmodules/protobuf fetch --depth 1 https://github.com/we-be/protobuf.v 206f6e6e5e70faa49ac0de0284f9b205cc6555bb
+          git -C ~/.vmodules/protobuf checkout --detach FETCH_HEAD
+          git init ~/.vmodules/leveldb
+          git -C ~/.vmodules/leveldb fetch --depth 1 https://github.com/vlang/leveldb 625ef9f279246409dcaf934f523c75d1eb895663
+          git -C ~/.vmodules/leveldb checkout --detach FETCH_HEAD
 
       # committed *_pb.v/*_grpc.v must match current vpbgen output
       - name: Generated code up to date
@@ -65,11 +71,11 @@ jobs:
 
       - name: Build examples and interop binaries
         run: |
-          v -o /tmp/kv-ex examples/kv
-          v -o /tmp/kvd-ex examples/kvd
-          v -o /tmp/registry-ex examples/registry
-          v -o /tmp/vclient-ex interop/vclient
-          v -o /tmp/vserver-ex interop/vserver
+          v -o "$RUNNER_TEMP"/kv-ex examples/kv
+          v -o "$RUNNER_TEMP"/kvd-ex examples/kvd
+          v -o "$RUNNER_TEMP"/registry-ex examples/registry
+          v -o "$RUNNER_TEMP"/vclient-ex interop/vclient
+          v -o "$RUNNER_TEMP"/vserver-ex interop/vserver
 
       # the live interop suites: V client vs grpc-go and vs connect-go over
       # TLS/h2, connect-go vs the V ConnectServer in both codecs, and the kvd
