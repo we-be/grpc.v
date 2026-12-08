@@ -34,7 +34,7 @@ pub fn (mut c Client) unary(path string, msg []u8, opts ...CallOption) !RawReply
 // incrementally.
 pub fn (mut c Client) server_stream(path string, msg []u8, opts ...CallOption) !RawStreamReply {
 	status_code, h, body := c.do_call(path, encode_frame(msg, false), ...opts)!
-	payloads := parse_response(status_code, h, body)!
+	payloads := parse_response(status_code, h, body, 0)!
 	return RawStreamReply{
 		payloads: payloads
 		metadata: response_metadata(h)
@@ -97,6 +97,12 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		allow_redirect: false // a redirect would resend body and metadata wherever it points
 		max_retries:    1     // net.http replays failed h2 calls the server may already have run
 	}
+	mut guard := &RecvGuard{
+		limit: cfg.max_receive_bytes
+	}
+	fc.on_progress_body = fn [mut guard] (_ &http.Request, chunk []u8, so_far u64, _ u64, _ int) ! {
+		guard.check(chunk, so_far)!
+	}
 	if cfg.timeout > 0 {
 		// enforce the deadline client-side too, not just as a server hint
 		fc.read_timeout = cfg.timeout
@@ -104,6 +110,22 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 	}
 	start := time.now()
 	resp := http.fetch(fc) or {
+		if guard.exceeded {
+			return StatusError{
+				status: Status{
+					code:    .resource_exhausted
+					message: 'response exceeds max_receive_bytes ${guard.limit}'
+				}
+			}
+		}
+		if guard.unframed {
+			return StatusError{
+				status: Status{
+					code:    .internal
+					message: 'response body is not gRPC-framed'
+				}
+			}
+		}
 		// attribute the failure to the deadline only if the deadline actually
 		// elapsed — robust regardless of how the transport words the error
 		deadline_hit := cfg.timeout > 0 && time.since(start) >= cfg.timeout
@@ -120,6 +142,34 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		}
 	}
 	return resp.status_code, resp.header, resp.body.bytes()
+}
+
+// RecvGuard sees each response body chunk as it arrives: net.http buffers the
+// whole body, then inflates any content-encoding without a cap, before
+// grpc.v can look at it.
+@[heap]
+struct RecvGuard {
+	limit i64
+mut:
+	started  bool
+	exceeded bool
+	unframed bool
+}
+
+fn (mut g RecvGuard) check(chunk []u8, so_far u64) ! {
+	if !g.started && chunk.len > 0 {
+		g.started = true
+		// a gRPC body opens with a frame flag, 0 or 1; gzip and deflate
+		// streams cannot, so a compression bomb stops here, still compressed
+		if chunk[0] > 1 {
+			g.unframed = true
+			return error('response body is not gRPC-framed')
+		}
+	}
+	if g.limit > 0 && so_far > u64(g.limit) {
+		g.exceeded = true
+		return error('response exceeds max_receive_bytes')
+	}
 }
 
 // call_config resolves one call's config: the client's metadata and options,
@@ -175,10 +225,11 @@ fn response_metadata(h http.Header) map[string][]string {
 
 // parse_response is the shared response contract, testable without a server:
 // validate the HTTP status, content-type, and grpc-status (a non-OK status is a
-// StatusError with the percent-decoded grpc-message), then return every
-// response message payload the body carried. The h2 layer merges response
+// StatusError with the percent-decoded grpc-message), then return the response
+// message payloads the body carried: all of them when max_msgs is 0, else at
+// most max_msgs + 1, enough to tell too many. The h2 layer merges response
 // trailers into the header set, so grpc-status is readable here either way.
-fn parse_response(status_code int, h http.Header, body []u8) ![][]u8 {
+fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]u8 {
 	if status_code != 200 {
 		return StatusError{
 			status: Status{
@@ -193,6 +244,17 @@ fn parse_response(status_code int, h http.Header, body []u8) ![][]u8 {
 			status: Status{
 				code:    .unknown
 				message: 'unexpected content-type `${ct}`'
+			}
+		}
+	}
+	// gRPC compresses per message (grpc-encoding), never the body: a
+	// content-encoding means net.http has already inflated whatever was sent
+	ce := h.get(.content_encoding) or { '' }
+	if ce != '' && ce.to_lower() != 'identity' {
+		return StatusError{
+			status: Status{
+				code:    .internal
+				message: 'unexpected content-encoding'
 			}
 		}
 	}
@@ -229,9 +291,15 @@ fn parse_response(status_code int, h http.Header, body []u8) ![][]u8 {
 			}
 		}
 	}
-	frames := decode_frames(body)!
-	mut payloads := [][]u8{cap: frames.len}
-	for f in frames {
+	// decode one frame at a time and stop one past max_msgs: a body packed
+	// with empty frames costs many times its size once every frame is held
+	mut payloads := [][]u8{}
+	mut off := 0
+	for off < body.len && (max_msgs == 0 || payloads.len <= max_msgs) {
+		f, n := decode_frame(body[off..])!
+		if n == 0 {
+			return error('grpc: truncated frame at offset ${off}')
+		}
 		if f.compressed {
 			return StatusError{
 				status: Status{
@@ -241,18 +309,20 @@ fn parse_response(status_code int, h http.Header, body []u8) ![][]u8 {
 			}
 		}
 		payloads << f.payload
+		off += n
 	}
 	return payloads
 }
 
 // parse_unary_response is parse_response constrained to exactly one message.
 fn parse_unary_response(status_code int, h http.Header, body []u8) ![]u8 {
-	payloads := parse_response(status_code, h, body)!
+	payloads := parse_response(status_code, h, body, 1)!
 	if payloads.len != 1 {
+		got := if payloads.len == 0 { 'none' } else { 'more' }
 		return StatusError{
 			status: Status{
 				code:    .internal
-				message: 'expected 1 response message, got ${payloads.len}'
+				message: 'expected 1 response message, got ${got}'
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 module grpc
 
+import compress.gzip
 import net
 import net.http
 import os
@@ -326,4 +327,63 @@ fn test_cleartext_base_url_refused() {
 		assert false, 'cleartext call succeeded'
 	}
 	assert p.hits.len == 0, 'metadata and body went out in cleartext'
+}
+
+fn test_compressed_reply_rejected() {
+	// net.http inflates any content-encoding, unbounded, before grpc.v runs;
+	// gRPC never uses it
+	p := Peer{
+		header:  {
+			'content-type':     'application/grpc+proto'
+			'content-encoding': 'gzip'
+		}
+		trailer: {
+			'grpc-status': '0'
+		}
+		body:    gzip.compress(encode_frame('pong'.bytes(), false)) or { panic(err) }
+	}
+	mut s := serve(p, true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	if _ := c.unary('/t.T/M', 'ping'.bytes()) {
+		assert false, 'gzip reply accepted'
+	}
+	h := hdr({
+		'content-type':     'application/grpc+proto'
+		'grpc-status':      '0'
+		'content-encoding': 'br'
+	})
+	expect_status(200, h, encode_frame('a'.bytes(), false), .internal, '')
+}
+
+fn test_response_capped_while_receiving() {
+	mut body := encode_frame([]u8{len: int(max_frame_len)}, false)
+	body << encode_frame('x'.bytes(), false)
+	mut s := serve(Peer{
+		header:  {
+			'content-type': 'application/grpc+proto'
+		}
+		trailer: {
+			'grpc-status': '0'
+		}
+		body:    body
+	}, true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	if _ := c.server_stream('/t.T/M', 'ping'.bytes()) {
+		assert false, 'oversized response accepted'
+	} else {
+		assert err is StatusError
+		assert (err as StatusError).status.code == .resource_exhausted
+	}
 }

@@ -19,7 +19,12 @@ pub mut:
 	ca_file   string              // PEM CA certificate(s) trusted in place of the system store
 	cert_file string              // PEM client certificate, for servers that require mutual TLS
 	key_file  string              // PEM private key for cert_file
+	// max_receive_bytes caps the response body, checked as it arrives; 0 = no limit
+	max_receive_bytes int = default_max_receive_bytes
 }
+
+// default_max_receive_bytes admits one maximum-size message.
+const default_max_receive_bytes = int(max_frame_len) + frame_header_len
 
 // timeout sets a deadline: a `grpc-timeout` header for the server plus a
 // matching client-side read/write timeout, surfaced as `deadline_exceeded`.
@@ -61,6 +66,15 @@ pub fn client_cert(cert_path string, key_path string) CallOption {
 	return fn [cert_path, key_path] (mut c CallConfig) {
 		c.cert_file = cert_path
 		c.key_file = key_path
+	}
+}
+
+// max_receive_bytes caps the response body the call will take; past it the
+// call fails with resource_exhausted before the rest is read. 0 means no
+// limit. A server stream's messages share the one cap.
+pub fn max_receive_bytes(n int) CallOption {
+	return fn [n] (mut c CallConfig) {
+		c.max_receive_bytes = n
 	}
 }
 
