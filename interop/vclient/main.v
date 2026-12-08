@@ -13,12 +13,13 @@ fn fail(msg string) {
 }
 
 fn main() {
-	if os.args.len < 2 {
-		fail('usage: vclient <base_url>')
+	if os.args.len < 3 {
+		fail('usage: vclient <base_url> <ca_file>')
 	}
 	mut client := KVClient{
 		c: grpc.Client{
 			base_url: os.args[1]
+			options:  [grpc.ca_file(os.args[2])]
 		}
 	}
 

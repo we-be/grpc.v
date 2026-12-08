@@ -6,11 +6,13 @@ import time
 // Client speaks unary + buffered-streaming gRPC over V's stdlib HTTP client.
 // Real gRPC needs HTTP/2, which net.http negotiates via ALPN on https URLs
 // only — plain http targets fall back to HTTP/1.1 and conforming servers
-// refuse them.
+// refuse them. The server's certificate is always verified: a private-CA or
+// self-signed server is reached by trusting its CA with ca_file.
 pub struct Client {
 pub mut:
 	base_url string              // scheme://host[:port], no trailing slash
 	metadata map[string][]string // default headers merged into every call
+	options  []CallOption        // default options applied before each call's own, e.g. ca_file
 }
 
 // unary sends one framed request to path ('/pkg.Service/Method') and returns
@@ -63,6 +65,9 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 	mut cfg := CallConfig{
 		metadata: c.metadata.clone()
 	}
+	for o in c.options {
+		o(mut cfg)
+	}
 	for o in opts {
 		o(mut cfg)
 	}
@@ -78,11 +83,17 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		}
 	}
 	mut fc := http.FetchConfig{
-		url:          c.base_url + path
-		method:       .post
-		header:       h
-		data:         body.bytestr()
-		enable_http2: true // gRPC is h2-only; net.http advertises h2 over TLS only on request
+		url:            c.base_url + path
+		method:         .post
+		header:         h
+		data:           body.bytestr()
+		enable_http2:   true // gRPC is h2-only; net.http advertises h2 over TLS only on request
+		validate:       true
+		verify:         cfg.ca_file
+		cert:           cfg.cert_file
+		cert_key:       cfg.key_file
+		allow_redirect: false // a redirect would resend body and metadata wherever it points
+		max_retries:    1     // net.http replays failed h2 calls the server may already have run
 	}
 	if cfg.timeout > 0 {
 		// enforce the deadline client-side too, not just as a server hint

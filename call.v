@@ -14,8 +14,11 @@ pub type CallOption = fn (mut c CallConfig)
 // may repeat), mirroring the server's ServerContext.
 pub struct CallConfig {
 pub mut:
-	timeout  time.Duration       // deadline for the call; 0 = transport default
-	metadata map[string][]string // request headers (metadata) sent with the call
+	timeout   time.Duration       // deadline for the call; 0 = transport default
+	metadata  map[string][]string // request headers (metadata) sent with the call
+	ca_file   string              // PEM CA certificate(s) trusted in place of the system store
+	cert_file string              // PEM client certificate, for servers that require mutual TLS
+	key_file  string              // PEM private key for cert_file
 }
 
 // timeout sets a deadline: a `grpc-timeout` header for the server plus a
@@ -40,6 +43,24 @@ pub fn metadata(kvs map[string][]string) CallOption {
 		for k, vals in kvs {
 			c.metadata[k] << vals
 		}
+	}
+}
+
+// ca_file trusts the PEM CA certificate(s) at path in place of the system
+// store — how a private-CA or self-signed server is reached with the
+// certificate still verified. Usually set once in Client.options.
+pub fn ca_file(path string) CallOption {
+	return fn [path] (mut c CallConfig) {
+		c.ca_file = path
+	}
+}
+
+// client_cert presents a client certificate (mutual TLS); both are PEM file
+// paths.
+pub fn client_cert(cert_path string, key_path string) CallOption {
+	return fn [cert_path, key_path] (mut c CallConfig) {
+		c.cert_file = cert_path
+		c.key_file = key_path
 	}
 }
 

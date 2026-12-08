@@ -1,6 +1,8 @@
 module grpc
 
+import net
 import net.http
+import os
 
 fn hdr(pairs map[string]string) http.Header {
 	mut h := http.new_header()
@@ -97,4 +99,192 @@ fn test_percent_decode() {
 	assert percent_decode('a%20b%3a%3B') == 'a b:;'
 	assert percent_decode('bad%zz%2') == 'bad%zz%2'
 	assert percent_decode('%F0%9F%9A%80') == '🚀'
+}
+
+// Loopback peers for the transport tests. A throwaway self-signed P-256 cert
+// for localhost and 127.0.0.1, valid until 2126; no real trust rides on it.
+const test_cert = '-----BEGIN CERTIFICATE-----
+MIIBejCCASCgAwIBAgIUHPQ+c5srFd3anneAEmb+j5MCfp0wCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIwODAxMTcwM1oYDzIxMjYxMTE0
+MDExNzAzWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAARpV7VcZvUBOBUBYAUmmd7J7sbcg5ZU7MZBzTrgNQgAy4O7mr9+XMB8
+5hYnj0NmvNWjhhr81GWJ1b7oTrWha9alo04wTDAdBgNVHQ4EFgQUVqpa5X7aRmOF
+FN1jztpocSQ6rUMwDwYDVR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhv
+c3SHBH8AAAEwCgYIKoZIzj0EAwIDSAAwRQIgUYemIJ7OV0dpd6L5ooAyPJAMFOJs
+nxRQFPTN0RioI8cCIQD00jbf9GQPgpgnDToguVr7p6Cz5MZ7p1FuvlePOuz+Uw==
+-----END CERTIFICATE-----
+'
+
+const test_key = '-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgsqHXrE6sCl4edWzs
+A88q1Uyg2YenJgNfY0maNujhnmmhRANCAARpV7VcZvUBOBUBYAUmmd7J7sbcg5ZU
+7MZBzTrgNQgAy4O7mr9+XMB85hYnj0NmvNWjhhr81GWJ1b7oTrWha9al
+-----END PRIVATE KEY-----
+'
+
+// Peer answers every request with one canned reply and reports each arrival's
+// host on hits, so a test can count what reached it.
+struct Peer {
+	hits    chan string = chan string{cap: 16}
+	status  int         = 200
+	header  map[string]string
+	trailer map[string]string
+	body    []u8
+}
+
+fn (mut p Peer) handle(req http.Request) http.Response {
+	p.hits <- req.host
+	mut h := http.new_header()
+	for k, v in p.header {
+		h.add_custom(k, v) or {}
+	}
+	mut t := http.new_header()
+	for k, v in p.trailer {
+		t.add_custom(k, v) or {}
+	}
+	return http.Response{
+		status_code: p.status
+		header:      h
+		trailers:    t
+		body:        p.body.bytestr()
+	}
+}
+
+// grpc_ok_peer replies like a gRPC server; HTTP/1.1 has no trailers, so
+// there the status rides in the headers.
+fn grpc_ok_peer(h2 bool) Peer {
+	mut h := {
+		'content-type': 'application/grpc+proto'
+	}
+	mut t := map[string]string{}
+	if h2 {
+		t['grpc-status'] = '0'
+	} else {
+		h['grpc-status'] = '0'
+	}
+	return Peer{
+		header:  h
+		trailer: t
+		body:    encode_frame('pong'.bytes(), false)
+	}
+}
+
+struct TestServer {
+mut:
+	srv &http.Server
+	th  thread
+pub:
+	url string
+}
+
+fn serve(p Peer, tls bool, h2 bool) TestServer {
+	port := free_port()
+	mut srv := &http.Server{
+		addr:                   '127.0.0.1:${port}'
+		handler:                p
+		enable_http2:           h2
+		cert:                   if tls { test_cert } else { '' }
+		cert_key:               if tls { test_key } else { '' }
+		in_memory_verification: true
+		worker_num:             2
+		show_startup_message:   false
+	}
+	th := spawn srv.listen_and_serve()
+	srv.wait_till_running() or { panic(err) }
+	scheme := if tls { 'https' } else { 'http' }
+	return TestServer{
+		srv: srv
+		th:  th
+		url: '${scheme}://127.0.0.1:${port}'
+	}
+}
+
+fn (mut s TestServer) stop() {
+	s.srv.close()
+	s.th.wait()
+}
+
+fn free_port() int {
+	mut l := net.listen_tcp(.ip, '127.0.0.1:0') or { panic(err) }
+	port := l.addr() or { panic(err) }.port() or { panic(err) }
+	l.close() or {}
+	return port
+}
+
+// trusted_ca writes the test cert where ca_file can read it.
+fn trusted_ca() string {
+	path := os.join_path(os.vtmp_dir(), 'grpc_client_test_ca_${os.getpid()}.pem')
+	os.write_file(path, test_cert) or { panic(err) }
+	return path
+}
+
+fn testsuite_end() {
+	http.close_idle_connections()
+	os.rm(os.join_path(os.vtmp_dir(), 'grpc_client_test_ca_${os.getpid()}.pem')) or {}
+}
+
+fn test_tls_certificate_is_validated() {
+	mut s := serve(grpc_ok_peer(true), true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+	}
+	if _ := c.unary('/t.T/M', 'ping'.bytes()) {
+		assert false, 'a certificate no CA vouches for was accepted'
+	}
+	c.options = [ca_file(trusted_ca())]
+	got := c.unary('/t.T/M', 'ping'.bytes()) or { panic(err) }
+	assert got.payload == 'pong'.bytes()
+	// a configured client cert that cannot be loaded fails rather than being dropped
+	if _ := c.unary('/t.T/M', 'ping'.bytes(), client_cert('/nonexistent.pem', '/nonexistent.key')) {
+		assert false, 'client_cert was ignored'
+	}
+}
+
+fn test_redirect_not_followed() {
+	sinkp := grpc_ok_peer(false)
+	mut sink := serve(sinkp, false, false)
+	mut s := serve(Peer{
+		status: 307
+		header: {
+			'location': '${sink.url}/t.T/M'
+		}
+	}, true, true)
+	defer {
+		s.stop()
+		sink.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	if _ := c.unary('/t.T/M', 'secret'.bytes(), header('x-api-key', 'k')) {
+		assert false, 'redirected call reported success'
+	}
+	assert sinkp.hits.len == 0, 'body and metadata followed the redirect'
+}
+
+fn test_failed_call_not_replayed() {
+	// more fields than net.http's Header holds fail the call after the
+	// handler ran — a failure the transport must not answer by resending
+	mut many := map[string]string{}
+	for i in 0 .. 30 {
+		many['x-f${i}'] = 'v'
+	}
+	p := Peer{
+		header:  many
+		trailer: many
+	}
+	mut s := serve(p, true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	c.unary('/t.T/M', 'put'.bytes()) or {}
+	assert p.hits.len == 1
 }

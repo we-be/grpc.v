@@ -26,4 +26,4 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 
-v run vclient "https://localhost:${ADDR##*:}"
+v run vclient "https://localhost:${ADDR##*:}" certs/server.crt
