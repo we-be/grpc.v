@@ -1,6 +1,7 @@
 module grpc
 
 import net.http
+import time
 import encoding.base64
 import protobuf
 
@@ -15,6 +16,10 @@ struct EchoSvc {}
 fn (mut e EchoSvc) grpc_call(path string, reqs [][]u8, mut ctx ServerContext) !([][]u8, bool) {
 	match path {
 		'/echo.Echo/Panic' { panic('handler panic') }
+		'/echo.Echo/Slow' {
+			time.sleep(15 * time.millisecond)
+			return reqs, true
+		}
 		'/echo.Echo/Ok' {
 			ctx.set_header('x-lead', 'L')
 			ctx.set_trailer('x-trail', 'T')
@@ -401,4 +406,15 @@ fn test_grpc_handler_panic_is_internal() {
 	resp := s.handle(grpc_request('/echo.Echo/Panic', []u8{}))
 	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '13'
 	assert s.handle(grpc_request('/echo.Echo/Ok', []u8{})).body.len == frame_header_len
+}
+
+fn test_grpc_deadline_prevents_dispatch_and_rejects_late_results() {
+	mut s := new_test_server()
+	for timeout in ['0n', '1m'] {
+		path := if timeout == '0n' { '/echo.Echo/Panic' } else { '/echo.Echo/Slow' }
+		resp := s.handle(grpc_request_with(path, 'application/grpc', {
+			'grpc-timeout': timeout
+		}, encode_frame([]u8{}, false)))
+		assert (resp.trailers.get_custom('grpc-status') or { '' }) == '4'
+	}
 }

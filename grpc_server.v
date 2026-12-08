@@ -136,7 +136,12 @@ fn (mut s GrpcServer) handle_protected(req http.Request, mut resp http.Response)
 }
 
 fn (mut s GrpcServer) handle_request(req http.Request) http.Response {
-	mut ctx := server_context(req)
+	mut ctx := request_server_context(req, true) or {
+		return grpc_error(Status{ code: .internal, message: 'invalid timeout' }, ServerContext{})
+	}
+	if ctx.deadline_exceeded() {
+		return grpc_error(Status{ code: .deadline_exceeded, message: 'deadline exceeded' }, ctx)
+	}
 	for host in req.header.values(.host) {
 		if req.host != '' && host.to_lower() != req.host.to_lower() {
 			return grpc_error(Status{ code: .invalid_argument, message: 'host differs from authority' }, ctx)
@@ -182,10 +187,16 @@ fn (mut s GrpcServer) handle_request(req http.Request) http.Response {
 	}
 	for mut svc in s.services {
 		replies, found := svc.grpc_call(path, reqs, mut ctx) or {
+			if ctx.deadline_exceeded() {
+				return grpc_error(Status{ code: .deadline_exceeded, message: 'deadline exceeded' }, ctx)
+			}
 			if err is StatusError {
 				return grpc_error(err.status, ctx)
 			}
 			return grpc_error(Status{ code: .internal, message: err.msg() }, ctx)
+		}
+		if ctx.deadline_exceeded() {
+			return grpc_error(Status{ code: .deadline_exceeded, message: 'deadline exceeded' }, ctx)
 		}
 		if found {
 			return grpc_ok(replies, ctx)

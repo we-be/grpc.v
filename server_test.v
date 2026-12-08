@@ -14,6 +14,10 @@ fn (mut s FakeService) call(path string, codec Codec, body []u8, mut ctx ServerC
 	s.last_codec = codec
 	match path {
 		'/t.Echo/Panic' { panic('handler panic') }
+		'/t.Echo/Slow' {
+			time.sleep(15 * time.millisecond)
+			return body, true
+		}
 		'/t.Echo/Do' {
 			return body, true
 		}
@@ -502,4 +506,34 @@ fn test_connect_handler_panic_is_internal() {
 	assert resp.status_code == 500
 	assert resp.body.contains('"code":"internal"')
 	assert post(mut s, '/t.Echo/Do', 'application/proto', 'ok').status_code == 200
+}
+
+fn test_connect_deadline_prevents_dispatch_and_rejects_late_results() {
+	mut s := server()
+	for ms in ['0', '1'] {
+		mut h := http.new_header()
+		h.add(.content_type, 'application/proto')
+		h.add(.content_length, '0')
+		h.add_custom('connect-timeout-ms', ms)!
+		path := if ms == '0' { '/t.Echo/Panic' } else { '/t.Echo/Slow' }
+		resp := s.handle(http.Request{ method: .post, url: path, header: h })
+		assert resp.status_code == 504
+	}
+}
+
+fn test_server_deadline_parsing_is_bounded_and_visible_to_handlers() {
+	assert parse_server_timeout('99999999H', true)! > 0
+	assert parse_server_timeout('1u', true)! == time.microsecond
+	assert parse_server_timeout('9999999999', false)! > 0
+	if _ := parse_server_timeout('1x', true) {
+		assert false
+	}
+	if _ := parse_server_timeout('nope', false) {
+		assert false
+	}
+	ctx := ServerContext{ deadline: time.now().add(-time.second) }
+	assert ctx.deadline_exceeded()
+	if _ := ctx.check_deadline() {
+		assert false
+	}
 }

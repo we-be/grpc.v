@@ -36,6 +36,8 @@ pub:
 	peer string
 	// authority is the transport Host / HTTP/2 :authority.
 	authority string
+	// Handlers must check the deadline during long-running work.
+	deadline time.Time
 }
 
 // header returns the first incoming value for a metadata key (case-insensitive),
@@ -197,7 +199,12 @@ fn (mut s ConnectServer) handle_request(req http.Request) http.Response {
 			return resp
 		}
 	}
-	mut ctx := server_context(req)
+	mut ctx := request_server_context(req, false) or {
+		return connect_error_response(.invalid_argument, 'invalid timeout', ServerContext{})
+	}
+	if ctx.deadline_exceeded() {
+		return connect_error_response(.deadline_exceeded, 'deadline exceeded', ctx)
+	}
 	if s.max_receive_bytes > 0 && req.data.len > s.max_receive_bytes {
 		return connect_error_response(.resource_exhausted, receive_limit_message(req.data.len,
 			s.max_receive_bytes), ctx)
@@ -209,10 +216,16 @@ fn (mut s ConnectServer) handle_request(req http.Request) http.Response {
 	body := req.data.bytes()
 	for mut svc in s.services {
 		res, found := svc.call(path, codec, body, mut ctx) or {
+			if ctx.deadline_exceeded() {
+				return connect_error_response(.deadline_exceeded, 'deadline exceeded', ctx)
+			}
 			if err is StatusError {
 				return connect_error(err.status, ctx)
 			}
 			return connect_error_response(.internal, err.msg(), ctx)
+		}
+		if ctx.deadline_exceeded() {
+			return connect_error_response(.deadline_exceeded, 'deadline exceeded', ctx)
 		}
 		if found {
 			out_ct := if codec == .json { 'application/json' } else { 'application/proto' }
@@ -482,4 +495,68 @@ fn json_structurals_within_limit(body string, limit int) bool {
 		}
 	}
 	return true
+}
+
+// remaining_timeout is none without a deadline, and zero after expiration.
+pub fn (c &ServerContext) remaining_timeout() ?time.Duration {
+	if c.deadline.is_zero() { return none }
+	remaining := c.deadline.unix_nano() - time.now().unix_nano()
+	return time.Duration(if remaining > 0 { remaining } else { i64(0) })
+}
+
+pub fn (c &ServerContext) deadline_exceeded() bool {
+	if remaining := c.remaining_timeout() { return remaining == 0 }
+	return false
+}
+
+pub fn (c &ServerContext) check_deadline() ! {
+	if c.deadline_exceeded() {
+		return StatusError{ status: Status{ code: .deadline_exceeded, message: 'deadline exceeded' } }
+	}
+}
+
+fn request_server_context(req http.Request, native_grpc bool) !ServerContext {
+	ctx := server_context(req)
+	key := if native_grpc { 'grpc-timeout' } else { 'connect-timeout-ms' }
+	values := req.header.custom_values(key)
+	if values.len == 0 { return ctx }
+	if values.len != 1 { return error('duplicate timeout') }
+	budget := parse_server_timeout(values[0], native_grpc)!
+	return ServerContext{ ...ctx, deadline: time.now().add(budget) }
+}
+
+fn parse_server_timeout(value string, native_grpc bool) !time.Duration {
+	mut digits := value
+	mut unit := time.millisecond
+	mut negative := false
+	if native_grpc {
+		if value.len < 2 || value.len > 9 { return error('invalid timeout') }
+		digits = value[..value.len - 1]
+		unit = match value[value.len - 1] {
+			`H` { time.hour }
+			`M` { time.minute }
+			`S` { time.second }
+			`m` { time.millisecond }
+			`u` { time.microsecond }
+			`n` { time.nanosecond }
+			else { return error('invalid timeout unit') }
+		}
+	} else {
+		if value.len > 10 { return error('invalid timeout') }
+		if digits.starts_with('-') || digits.starts_with('+') {
+			negative = digits[0] == `-`
+			digits = digits[1..]
+		}
+	}
+	if digits.len == 0 { return error('invalid timeout') }
+	mut n := i64(0)
+	for c in digits {
+		if c < `0` || c > `9` { return error('invalid timeout') }
+		n = n * 10 + i64(c - `0`)
+	}
+	if negative { return time.Duration(0) }
+	// Leave room for adding the duration to the current Unix time.
+	ceiling := time.Duration(i64(1) << 62)
+	if n > i64(ceiling / unit) { return ceiling }
+	return time.Duration(n) * unit
 }
