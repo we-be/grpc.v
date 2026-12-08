@@ -323,6 +323,15 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 			}
 		}
 	}
+	// gRPC in another codec (+json) is not ours to hand to the proto decoder
+	if ct.all_before(';').trim_space().to_lower() !in ['application/grpc', 'application/grpc+proto'] {
+		return StatusError{
+			status: Status{
+				code:    .internal
+				message: printable_text('unexpected codec in content-type `${ct}`')
+			}
+		}
+	}
 	// gRPC compresses per message (grpc-encoding), never the body: a
 	// content-encoding means net.http has already inflated whatever was sent
 	ce := h.get(.content_encoding) or { '' }
@@ -393,9 +402,10 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 			}
 		}
 		if f.compressed {
+			// the client offers no encoding, so the peer broke the protocol
 			return StatusError{
 				status: Status{
-					code:    .unimplemented
+					code:    .internal
 					message: 'compressed response not supported'
 				}
 			}
@@ -438,7 +448,7 @@ fn parse_unary_response(status_code int, h http.Header, body []u8) ![]u8 {
 		got := if payloads.len == 0 { 'none' } else { 'more' }
 		return StatusError{
 			status: Status{
-				code:    .internal
+				code:    .unimplemented
 				message: 'expected 1 response message, got ${got}'
 			}
 		}

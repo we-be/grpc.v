@@ -18,24 +18,10 @@ gRPC Trailers/**
 # Calls cannot be cancelled.
 Client Cancellation/**
 
-# Cardinality violations are internal; the suite wants unimplemented.
-gRPC Unexpected Responses/**/client-stream/multiple-responses
-gRPC Unexpected Responses/**/client-stream/ok-but-no-response
-gRPC Unexpected Responses/**/unary/multiple-responses
-gRPC Unexpected Responses/**/unary/ok-but-no-response
-
 # V's HTTP/2 client merges headers and trailers, so a trailers-only status in
 # the headers cannot be told from the one in the trailers.
 gRPC Unexpected Responses/**/trailers-only/ignore-header-if-body-present
 gRPC Unexpected Responses/**/trailers-only/ignore-header-if-trailer-present
-
-# Any application/grpc* content-type is accepted, so a +json reply reaches the
-# proto decoder.
-gRPC Unexpected Responses/**/unexpected-codec
-
-# A compressed reply is unimplemented; the suite wants internal.
-gRPC Unexpected Responses/**/unexpected-compressed-message
-gRPC Unexpected Responses/**/unexpected-compression
 
 # V's HTTP/2 client fails a reply with an invalid :status as a transport
 # error (unavailable); the suite wants unknown.

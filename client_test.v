@@ -89,12 +89,12 @@ fn test_wrong_content_type() {
 fn test_multiple_frames_rejected() {
 	mut body := encode_frame('a'.bytes(), false)
 	body << encode_frame('b'.bytes(), false)
-	expect_status(200, hdr(ok_hdr), body, .internal, 'expected 1')
+	expect_status(200, hdr(ok_hdr), body, .unimplemented, 'expected 1')
 }
 
 fn test_compressed_frame_rejected() {
 	body := encode_frame('a'.bytes(), true)
-	expect_status(200, hdr(ok_hdr), body, .unimplemented, 'compressed')
+	expect_status(200, hdr(ok_hdr), body, .internal, 'compressed')
 }
 
 fn test_percent_decode() {
@@ -498,6 +498,15 @@ fn test_expired_deadline_not_sent() {
 		}
 	}
 	assert p.hits.len == 0
+}
+
+fn test_other_grpc_codec_is_refused() {
+	// +json would otherwise reach the proto decoder
+	json_hdr := hdr({
+		'content-type': 'application/grpc+json'
+		'grpc-status':  '0'
+	})
+	expect_status(200, json_hdr, encode_frame('{}'.bytes(), false), .internal, 'codec')
 }
 
 fn test_client_errors_are_status_errors() {
