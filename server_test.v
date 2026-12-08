@@ -67,6 +67,7 @@ fn (mut s FakeService) call(path string, codec Codec, body []u8, mut ctx ServerC
 
 fn post(mut s ConnectServer, path string, ct string, body string) http.Response {
 	mut h := http.new_header()
+	h.add(.content_length, body.len.str())
 	if ct != '' {
 		h.add(.content_type, ct)
 	}
@@ -142,6 +143,7 @@ fn test_compression_refused() {
 	mut s := server()
 	mut h := http.new_header()
 	h.add(.content_type, 'application/proto')
+	h.add(.content_length, '0')
 	h.add(.content_encoding, 'gzip')
 	resp := s.handle(http.Request{
 		method: .post
@@ -150,7 +152,7 @@ fn test_compression_refused() {
 		header: h
 	})
 	assert resp.status_code == 501
-	assert resp.body.contains('compression')
+	assert (resp.header.get(.accept_encoding) or { '' }) == 'identity'
 }
 
 fn test_non_status_error_becomes_internal() {
@@ -171,6 +173,7 @@ fn test_identity_encoding_allowed() {
 	mut s := server()
 	mut h := http.new_header()
 	h.add(.content_type, 'application/proto')
+	h.add(.content_length, '0')
 	h.add(.content_encoding, 'identity')
 	resp := s.handle(http.Request{
 		method: .post
@@ -242,6 +245,7 @@ fn test_response_metadata_roundtrip() {
 	mut s := server()
 	mut h := http.new_header()
 	h.add(.content_type, 'application/proto')
+	h.add(.content_length, '0')
 	h.add_custom('x-in', 'hello') or {}
 	resp := s.handle(http.Request{
 		method: .post
@@ -393,6 +397,7 @@ fn test_connect_loopback_rejects_rebound_and_missing_hosts() {
 	for host in ['attacker.example:8123', '', 'localhost:9999'] {
 		mut h := http.new_header()
 		h.add(.content_type, 'application/proto')
+		h.add(.content_length, '0')
 		resp := s.handle(http.Request{ method: .post, host: host, url: '/t.Echo/Do', header: h })
 		assert resp.status_code == 421
 	}
@@ -401,7 +406,8 @@ fn test_connect_loopback_rejects_rebound_and_missing_hosts() {
 fn test_request_peer_survives_a_full_header_table() {
 	mut h := http.new_header()
 	h.add(.content_type, 'application/proto')
-	for i in 0 .. 49 { h.add_custom('x-${i}', 'v')! }
+	h.add(.content_length, '0')
+	for i in 0 .. 48 { h.add_custom('x-${i}', 'v')! }
 	mut s := server()
 	resp := s.handle(http.Request{ method: .post, url: '/t.Echo/Peer', remote_addr: '127.0.0.1:4242', header: h })
 	assert resp.body == '127.0.0.1:4242'
@@ -419,4 +425,61 @@ fn test_connect_loopback_and_explicit_hosts_are_accepted() {
 	ctx := server_context(http.Request{ remote_addr: '127.0.0.1:1234', host: 'service.example:8123' })
 	assert ctx.peer == '127.0.0.1:1234'
 	assert ctx.authority == 'service.example:8123'
+}
+
+fn test_connect_head_has_no_body_and_advertises_post() {
+	mut s := server()
+	resp := s.handle(http.Request{ method: .head, url: '/t.Echo/Do' })
+	assert resp.status_code == 405
+	assert resp.body == ''
+	assert (resp.header.get(.content_length) or { '' }) == '0'
+	assert (resp.header.get(.allow) or { '' }) == 'POST'
+}
+
+fn test_connect_media_types_require_exact_names_and_utf8() {
+	mut s := server()
+	for ct in ['application/jsonx', 'application/protobuf', 'application/json; charset=latin1'] {
+		assert post(mut s, '/t.Echo/Do', ct, '{}').status_code == 415
+	}
+	assert post(mut s, '/t.Echo/Do', 'Application/JSON; charset="UTF-8"', '{}').status_code == 200
+}
+
+fn test_connect_protocol_version_is_validated() {
+	mut s := server()
+	mut h := http.new_header()
+	h.add(.content_type, 'application/proto')
+	h.add(.content_length, '0')
+	h.add_custom('connect-protocol-version', '2')!
+	resp := s.handle(http.Request{ method: .post, url: '/t.Echo/Do', header: h })
+	assert resp.status_code == 400
+}
+
+fn test_connect_routes_absolute_request_targets() {
+	mut s := server()
+	resp := post(mut s, 'http://localhost/t.Echo/Do?trace=1', 'application/proto', 'payload')
+	assert resp.status_code == 200
+	assert resp.body == 'payload'
+}
+
+fn test_connect_rejects_structural_amplification_before_json_codec() {
+	mut s := server()
+	resp := post(mut s, '/t.Echo/Do', 'application/json', '[' + '0,'.repeat(65537) + '0]')
+	assert resp.status_code == 429
+}
+
+fn test_connect_rejects_missing_or_ambiguous_body_framing() {
+	mut s := server()
+	for lengths in [[]string{}, ['+1'], ['1', '1']] {
+		mut h := http.new_header()
+		h.add(.content_type, 'application/proto')
+		for length in lengths { h.add(.content_length, length) }
+		resp := s.handle(http.Request{ method: .post, url: '/t.Echo/Do', header: h })
+		assert resp.status_code == 400
+		assert (resp.header.get(.connection) or { '' }) == 'close'
+	}
+}
+
+fn test_json_structural_guard_ignores_string_contents() {
+	assert json_structurals_within_limit('{"s":"[,\\\"{:"}', 2)
+	assert !json_structurals_within_limit('[0,0,0]', 2)
 }

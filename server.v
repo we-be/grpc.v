@@ -1,6 +1,7 @@
 module grpc
 
 import net.http
+import net.urllib
 import net
 import time
 import runtime
@@ -79,8 +80,10 @@ pub mut:
 	services []Service
 	// Explicit authorities (host:port); loopback binds default to local names only.
 	allowed_hosts []string
-	cert          string
-	cert_key      string
+	// Bound json2 parser bookkeeping before it allocates per structural byte.
+	max_json_structurals int = 65536
+	cert                 string
+	cert_key             string
 	// max_receive_bytes bounds allocation before reading an HTTP/1 body.
 	// 0 disables this limit.
 	max_receive_bytes       int           = 4 * 1024 * 1024
@@ -152,26 +155,41 @@ pub fn (mut s ConnectServer) handle(req http.Request) http.Response {
 		return plain_response(421, 'unrecognized authority')
 	}
 	if req.method != .post {
-		return plain_response(405, 'Connect requires POST')
+		mut resp := plain_response(405, if req.method == .head {
+			''
+		} else {
+			'Connect requires POST'
+		})
+		resp.header.add(.allow, 'POST')
+		return resp
 	}
-	path := req.url.all_before('?')
+	if !valid_body_framing(req) {
+		mut resp := connect_error_response(.invalid_argument, 'invalid request framing', ServerContext{})
+		resp.header.set(.connection, 'close')
+		return resp
+	}
+	versions := req.header.custom_values('connect-protocol-version')
+	if versions.len > 1 || (versions.len == 1 && versions[0] != '1') {
+		return connect_error_response(.invalid_argument, 'unsupported protocol version', ServerContext{})
+	}
+	path := request_path(req.url) or { return plain_response(400, 'invalid request target') }
 	ct := req.header.get(.content_type) or { '' }
-	codec := if ct.starts_with('application/json') {
-		Codec.json
-	} else if ct.starts_with('application/proto') {
-		Codec.proto
-	} else {
-		return plain_response(415, 'unsupported codec `${ct}`')
-	}
+	codec := connect_codec(ct) or { return plain_response(415, 'unsupported codec') }
 	if enc := req.header.get(.content_encoding) {
 		if enc != '' && enc != 'identity' {
-			return connect_error_response(.unimplemented, 'compression is not supported', ServerContext{})
+			mut resp := connect_error_response(.unimplemented, 'supported encodings: identity', ServerContext{})
+			resp.header.add(.accept_encoding, 'identity')
+			return resp
 		}
 	}
 	mut ctx := server_context(req)
 	if s.max_receive_bytes > 0 && req.data.len > s.max_receive_bytes {
 		return connect_error_response(.resource_exhausted, receive_limit_message(req.data.len,
 			s.max_receive_bytes), ctx)
+	}
+	if codec == .json && s.max_json_structurals > 0
+		&& !json_structurals_within_limit(req.data, s.max_json_structurals) {
+		return connect_error_response(.resource_exhausted, 'JSON structure exceeds limit', ctx)
 	}
 	body := req.data.bytes()
 	for mut svc in s.services {
@@ -373,4 +391,79 @@ fn (s &ConnectServer) accepts_host(authority string) bool {
 	if bind_host !in ['localhost', '127.0.0.1', '[::1]'] { return true }
 	port := s.addr.all_after_last(':')
 	return host in ['localhost:${port}', '127.0.0.1:${port}', '[::1]:${port}']
+}
+
+fn valid_body_framing(req http.Request) bool {
+	if req.header.contains(.transfer_encoding) { return false }
+	lengths := req.header.values(.content_length)
+	if lengths.len == 0 { return req.version == .v2_0 }
+	if lengths.len != 1 { return false }
+	length := lengths[0].trim(' \t')
+	if length.len == 0 { return false }
+	mut size := 0
+	for c in length {
+		if c < `0` || c > `9` { return false }
+		digit := int(c - `0`)
+		if size > (max_int - digit) / 10 { return false }
+		size = size * 10 + digit
+	}
+	return true
+}
+
+fn request_path(target string) !string {
+	u := urllib.parse_request_uri(target)!
+	return u.path
+}
+
+fn connect_codec(content_type string) !Codec {
+	parts := content_type.split(';')
+	base := parts[0].trim_space().to_lower()
+	codec := match base {
+		'application/json' { Codec.json }
+		'application/proto' { Codec.proto }
+		else { return error('unsupported media type') }
+	}
+	mut charset_seen := false
+	for part in parts[1..] {
+		if !part.contains('=') { return error('invalid media parameter') }
+		key := part.all_before('=').trim_space().to_lower()
+		mut value := part.all_after('=').trim_space()
+		if value.starts_with('"') && value.ends_with('"') && value.len >= 2 {
+			value = value[1..value.len - 1]
+		} else if value.contains('"') || value.len == 0 {
+			return error('invalid media parameter')
+		}
+		if key == 'charset' {
+			if charset_seen || (codec == .json && value.to_lower() != 'utf-8') {
+				return error('unsupported charset')
+			}
+			charset_seen = true
+		}
+	}
+	return codec
+}
+
+fn json_structurals_within_limit(body string, limit int) bool {
+	mut quoted := false
+	mut escaped := false
+	mut count := 0
+	for c in body {
+		if quoted {
+			if escaped {
+				escaped = false
+			} else if c == `\\` {
+				escaped = true
+			} else if c == `"` {
+				quoted = false
+			}
+			continue
+		}
+		if c == `"` {
+			quoted = true
+		} else if c in [`[`, `{`, `,`, `:`] {
+			count++
+			if count > limit { return false }
+		}
+	}
+	return true
 }
