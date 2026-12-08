@@ -5,6 +5,9 @@ module grpc
 
 pub const frame_header_len = 5
 
+// Bound per-frame bookkeeping, including streams of empty messages.
+pub const max_frames = 1024
+
 // max_frame_len rejects absurd lengths before allocating; gRPC's own default
 // receive limit is 4 MiB, we allow 32.
 pub const max_frame_len = u32(32 * 1024 * 1024)
@@ -41,7 +44,7 @@ pub fn decode_frame(data []u8) !(Frame, int) {
 	}
 	n := u32(data[1]) << 24 | u32(data[2]) << 16 | u32(data[3]) << 8 | u32(data[4])
 	if n > max_frame_len {
-		return error('grpc: frame length ${n} exceeds limit ${max_frame_len}')
+		return StatusError{ status: Status{ code: .resource_exhausted, message: 'grpc: frame length ${n} exceeds limit ${max_frame_len}' } }
 	}
 	total := frame_header_len + int(n)
 	if data.len < total {
@@ -58,6 +61,9 @@ pub fn decode_frames(data []u8) ![]Frame {
 	mut frames := []Frame{}
 	mut off := 0
 	for off < data.len {
+		if frames.len >= max_frames {
+			return StatusError{ status: Status{ code: .resource_exhausted, message: 'grpc: too many frames' } }
+		}
 		frame, n := decode_frame(data[off..])!
 		if n == 0 {
 			return error('grpc: truncated frame at offset ${off}')

@@ -70,3 +70,20 @@ fn test_truncated_stream() {
 		assert false, 'truncated tail must error'
 	}
 }
+
+fn test_frame_count_is_bounded() {
+	if _ := decode_frames([]u8{len: 1025 * frame_header_len}) {
+		assert false
+	}
+}
+
+fn test_oversized_frame_is_resource_exhausted() {
+	if _, _ := decode_frame([u8(0), 0xff, 0, 0, 0]) {
+		assert false
+	} else {
+		assert err is StatusError
+		if err is StatusError {
+			assert err.status.code == .resource_exhausted
+		}
+	}
+}

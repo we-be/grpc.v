@@ -314,3 +314,15 @@ fn test_grpc_receive_limit_above_transport_ceiling_fails_startup() {
 		assert false
 	}
 }
+
+fn test_grpc_oversized_frame_is_resource_exhausted() {
+	mut s := new_test_server()
+	resp := s.handle(grpc_request_with('/echo.Echo/Ok', 'application/grpc', {}, [
+		u8(0),
+		0xff,
+		0,
+		0,
+		0,
+	]))
+	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '8'
+}
