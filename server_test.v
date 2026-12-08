@@ -541,3 +541,19 @@ fn test_server_deadline_parsing_is_bounded_and_visible_to_handlers() {
 fn test_error_text_preserves_valid_whitespace() {
 	assert safe_status_message('line\r\n\t☻') == 'line\r\n\t☻'
 }
+
+fn test_servers_preserve_implicit_ephemeral_listen_address() {
+	mut cs := ConnectServer{}
+	mut ch := cs.http_server()!
+	ch.listener.close()!
+	mut gs := GrpcServer{}
+	mut gh := gs.http_server()!
+	gh.listener.close()!
+}
+
+fn test_connect_media_parameters_support_quoted_delimiters() {
+	mut s := server()
+	assert post(mut s, '/t.Echo/Do', 'application/json; note="a;b"; charset=utf-8', '{}').status_code == 200
+	assert post(mut s, '/t.Echo/Do', 'application/json; charset="utf-8"; charset=UTF-8', '{}').status_code == 200
+	assert post(mut s, '/t.Echo/Do', 'application/json; charset=utf-8 junk', '{}').status_code == 415
+}

@@ -142,7 +142,8 @@ pub fn (mut s ConnectServer) http_server() !&http.Server {
 	}
 	// V's TLS listener binds internally; an early return is reported by listen_and_serve.
 	if s.cert == '' {
-		srv.listener = net.listen_tcp(.ip, s.addr)!
+		listen_addr := if s.addr == '' || s.addr == ':0' { 'localhost:0' } else { s.addr }
+		srv.listener = net.listen_tcp(.ip, listen_addr)!
 		srv.addr = srv.listener.addr()!.str()
 		s.addr = srv.addr
 		srv.handler = s
@@ -445,28 +446,29 @@ fn request_path(target string) !string {
 }
 
 fn connect_codec(content_type string) !Codec {
-	parts := content_type.split(';')
+	parts := media_type_parts(content_type)!
 	base := parts[0].trim_space().to_lower()
 	codec := match base {
 		'application/json' { Codec.json }
 		'application/proto' { Codec.proto }
 		else { return error('unsupported media type') }
 	}
-	mut charset_seen := false
+	mut charset := ''
 	for part in parts[1..] {
 		if !part.contains('=') { return error('invalid media parameter') }
 		key := part.all_before('=').trim_space().to_lower()
+		if !media_type_token(key) { return error('invalid media parameter') }
 		mut value := part.all_after('=').trim_space()
 		if value.starts_with('"') && value.ends_with('"') && value.len >= 2 {
-			value = value[1..value.len - 1]
-		} else if value.contains('"') || value.len == 0 {
+			value = unquote_media_parameter(value)!
+		} else if !media_type_token(value) {
 			return error('invalid media parameter')
 		}
 		if key == 'charset' {
-			if charset_seen || (codec == .json && value.to_lower() != 'utf-8') {
+			if (charset != '' && charset != value.to_lower()) || (codec == .json && value.to_lower() != 'utf-8') {
 				return error('unsupported charset')
 			}
-			charset_seen = true
+			charset = value.to_lower()
 		}
 	}
 	return codec
@@ -559,4 +561,59 @@ fn parse_server_timeout(value string, native_grpc bool) !time.Duration {
 	ceiling := time.Duration(i64(1) << 62)
 	if n > i64(ceiling / unit) { return ceiling }
 	return time.Duration(n) * unit
+}
+
+fn media_type_parts(value string) ![]string {
+	mut parts := []string{}
+	mut start := 0
+	mut quoted := false
+	mut escaped := false
+	for i, c in value {
+		if escaped {
+			escaped = false
+			continue
+		}
+		if quoted && c == `\\` {
+			escaped = true
+			continue
+		}
+		if c == `"` { quoted = !quoted }
+		if c == `;` && !quoted {
+			parts << value[start..i]
+			start = i + 1
+		}
+	}
+	if quoted || escaped { return error('invalid media parameter') }
+	parts << value[start..]
+	return parts
+}
+
+fn media_type_token(value string) bool {
+	if value.len == 0 { return false }
+	for c in value {
+		if (c >= `a` && c <= `z`) || (c >= `A` && c <= `Z`) || (c >= `0` && c <= `9`)
+			|| c in [`!`, `#`, `$`, `%`, `&`, `'`, `*`, `+`, `-`, `.`, `^`, `_`, `\``, `|`, `~`] {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+fn unquote_media_parameter(value string) !string {
+	mut out := []u8{}
+	mut i := 1
+	for i < value.len - 1 {
+		if value[i] == `\\` {
+			i++
+		} else if value[i] == `"` {
+			return error('invalid media parameter')
+		}
+		if i >= value.len - 1 || value[i] == `\r` || value[i] == `\n` {
+			return error('invalid media parameter')
+		}
+		out << value[i]
+		i++
+	}
+	return out.bytestr()
 }

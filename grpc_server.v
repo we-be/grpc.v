@@ -105,7 +105,8 @@ pub fn (mut s GrpcServer) http_server() !&http.Server {
 	}
 	// V's TLS listener binds internally; an early return is reported by listen_and_serve.
 	if s.cert == '' {
-		srv.listener = net.listen_tcp(.ip, s.addr)!
+		listen_addr := if s.addr == '' || s.addr == ':0' { 'localhost:0' } else { s.addr }
+		srv.listener = net.listen_tcp(.ip, listen_addr)!
 		srv.addr = srv.listener.addr()!.str()
 		s.addr = srv.addr
 		srv.handler = s
