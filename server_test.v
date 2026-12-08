@@ -434,7 +434,8 @@ fn test_connect_loopback_and_explicit_hosts_are_accepted() {
 
 fn test_connect_head_has_no_body_and_advertises_post() {
 	mut s := server()
-	resp := s.handle(http.Request{ method: .head, url: '/t.Echo/Do' })
+	s.addr = '127.0.0.1:8123'
+	resp := s.handle(http.Request{ method: .head, host: 'unrecognized.example:8123', url: '/t.Echo/Do' })
 	assert resp.status_code == 405
 	assert resp.body == ''
 	assert (resp.header.get(.content_length) or { '' }) == '0'

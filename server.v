@@ -169,9 +169,6 @@ fn (mut s ConnectServer) handle_protected(req http.Request, mut resp http.Respon
 }
 
 fn (mut s ConnectServer) handle_request(req http.Request) http.Response {
-	if !s.accepts_host(req.host) {
-		return plain_response(421, 'unrecognized authority')
-	}
 	if req.method != .post {
 		mut resp := plain_response(405, if req.method == .head {
 			''
@@ -180,6 +177,9 @@ fn (mut s ConnectServer) handle_request(req http.Request) http.Response {
 		})
 		resp.header.add(.allow, 'POST')
 		return resp
+	}
+	if !s.accepts_host(req.host) {
+		return plain_response(421, 'unrecognized authority')
 	}
 	if !valid_body_framing(req) {
 		mut resp := connect_error_response(.invalid_argument, 'invalid request framing', ServerContext{})
