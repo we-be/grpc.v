@@ -1,0 +1,23 @@
+# The client slice of the official conformance suite, run against grpc.Client
+# through client/main.v: gRPC over TLS and HTTP/2, proto codec, no
+# compression, unary plus the buffered server- and client-stream calls. The
+# client has no h2c, so every case runs over TLS; bidi streams need
+# incremental delivery, which a buffered call cannot give.
+features:
+  versions:
+    - HTTP_VERSION_2
+  protocols:
+    - PROTOCOL_GRPC
+  codecs:
+    - CODEC_PROTO
+  compressions:
+    - COMPRESSION_IDENTITY
+  streamTypes:
+    - STREAM_TYPE_UNARY
+    - STREAM_TYPE_SERVER_STREAM
+    - STREAM_TYPE_CLIENT_STREAM
+  supportsH2c: false
+  supportsTls: true
+  supportsTlsClientCerts: true
+  supportsConnectGet: false
+  supportsMessageReceiveLimit: false
