@@ -5806,25 +5806,25 @@ pub fn (m &Features) encoded_size() int {
 		}
 		n += protobuf.len_field_len(5, p)
 	}
-	if supports_h2c := m.supports_h2c {
+	if _ := m.supports_h2c {
 		n += protobuf.tag_len(6) + 1
 	}
-	if supports_tls := m.supports_tls {
+	if _ := m.supports_tls {
 		n += protobuf.tag_len(7) + 1
 	}
-	if supports_tls_client_certs := m.supports_tls_client_certs {
+	if _ := m.supports_tls_client_certs {
 		n += protobuf.tag_len(8) + 1
 	}
-	if supports_trailers := m.supports_trailers {
+	if _ := m.supports_trailers {
 		n += protobuf.tag_len(9) + 1
 	}
-	if supports_half_duplex_bidi_over_http1 := m.supports_half_duplex_bidi_over_http1 {
+	if _ := m.supports_half_duplex_bidi_over_http1 {
 		n += protobuf.tag_len(10) + 1
 	}
-	if supports_connect_get := m.supports_connect_get {
+	if _ := m.supports_connect_get {
 		n += protobuf.tag_len(11) + 1
 	}
-	if supports_message_receive_limit := m.supports_message_receive_limit {
+	if _ := m.supports_message_receive_limit {
 		n += protobuf.tag_len(12) + 1
 	}
 	return n + m.pb_unknown.len
@@ -6351,13 +6351,13 @@ pub fn (m &ConfigCase) encoded_size() int {
 	if int(m.stream_type) != 0 {
 		n += protobuf.tag_len(5) + protobuf.varint_len(protobuf.int32_wire(int(m.stream_type)))
 	}
-	if use_tls := m.use_tls {
+	if _ := m.use_tls {
 		n += protobuf.tag_len(6) + 1
 	}
-	if use_tls_client_certs := m.use_tls_client_certs {
+	if _ := m.use_tls_client_certs {
 		n += protobuf.tag_len(7) + 1
 	}
-	if use_message_receive_limit := m.use_message_receive_limit {
+	if _ := m.use_message_receive_limit {
 		n += protobuf.tag_len(8) + 1
 	}
 	return n + m.pb_unknown.len

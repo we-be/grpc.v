@@ -13,6 +13,13 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
+## [Unreleased]
+
+### Changed
+- Built and tested against protobuf.v 1.5.1 (was 1.5.0). Its generator no longer
+  leaves an unused binding for an `optional bool`, which did not build with
+  `-prod`; the conformance stubs are regenerated.
+
 ## [0.5.2] - 2026-12-08
 
 ### Added
