@@ -131,5 +131,15 @@ fn main() {
 		}
 	}
 
+	// Exercise both buffered streaming entry points against an independent peer.
+	written := client.put_many([
+		PutRequest{ key: 'stream-a', value: 'a'.bytes() },
+		PutRequest{ key: 'stream-b', value: 'b'.bytes() },
+	]) or { fail('put_many: ${err}') }
+	if written.msg.written != 2 { fail('put_many count: ${written.msg.written}') }
+	scan := client.scan(GetRequest{ key: 'stream-' }) or { fail('scan: ${err}') }
+	if scan.msg.len != 2 || !scan.msg[0].found || !scan.msg[1].found || scan.msg[0].value != 'a'.bytes() || scan.msg[1].value != 'b'.bytes() {
+		fail('scan did not read back the streamed writes')
+	}
 	println('INTEROP OK')
 }

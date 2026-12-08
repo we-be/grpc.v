@@ -7,7 +7,9 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,8 +69,50 @@ func (s *server) Put(_ context.Context, req *pb.PutRequest) (*pb.PutResponse, er
 	return &pb.PutResponse{Replaced: existed}, nil
 }
 
+func (s *server) Scan(req *pb.GetRequest, stream grpc.ServerStreamingServer[pb.GetResponse]) error {
+	s.mu.Lock()
+	var keys []string
+	for k := range s.store {
+		if strings.HasPrefix(k, req.Key) {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var out []*pb.GetResponse
+	for _, k := range keys {
+		out = append(out, &pb.GetResponse{Found: true, Value: s.store[k]})
+	}
+	s.mu.Unlock()
+	for _, resp := range out {
+		if err := stream.Send(resp); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *server) PutMany(stream grpc.ClientStreamingServer[pb.PutRequest, pb.PutManyResponse]) error {
+	var count int32
+	for {
+		req, err := stream.Recv()
+		if err == io.EOF {
+			return stream.SendAndClose(&pb.PutManyResponse{Written: count})
+		}
+		if err != nil {
+			return err
+		}
+		if count >= 1000 {
+			return status.Error(codes.ResourceExhausted, "test stream limit")
+		}
+		if _, err := s.Put(stream.Context(), req); err != nil {
+			return err
+		}
+		count++
+	}
+}
+
 func main() {
-	addr := flag.String("addr", ":50051", "listen address")
+	addr := flag.String("addr", "127.0.0.1:50051", "listen address")
 	cert := flag.String("cert", "certs/server.crt", "TLS certificate")
 	key := flag.String("key", "certs/server.key", "TLS key")
 	flag.Parse()

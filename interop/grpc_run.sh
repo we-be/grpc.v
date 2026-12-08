@@ -5,21 +5,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-V="${V:-v}"
-ADDR="${ADDR:-127.0.0.1:50052}"
+# shellcheck source=interop/script_helpers.sh
+. ./script_helpers.sh
+ADDR="${ADDR:-$(loopback_addr)}"
+require_free "$ADDR"
 command -v go >/dev/null || { echo "go toolchain required"; exit 1; }
 
 # V server in native gRPC mode + the grpc-go client
-"$V" -o /tmp/vgrpcserver-interop ./vserver
-(cd goserver && go build -o /tmp/grpcclient-interop ./grpcclient)
+"$V" -o "$tmp/vgrpcserver" ./vserver
+(cd goserver && go build -o "$tmp/grpcclient" ./grpcclient)
 
-/tmp/vgrpcserver-interop "$ADDR" grpc &
+"$tmp/vgrpcserver" "$ADDR" grpc &
 SRV=$!
-trap 'kill $SRV 2>/dev/null || true' EXIT
 
-for _ in $(seq 1 50); do
-  if (exec 3<>"/dev/tcp/${ADDR%:*}/${ADDR##*:}") 2>/dev/null; then exec 3>&-; break; fi
-  sleep 0.1
-done
+wait_server "$ADDR"
 
-/tmp/grpcclient-interop "$ADDR"
+"$tmp/grpcclient" "$ADDR"

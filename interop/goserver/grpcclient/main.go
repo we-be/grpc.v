@@ -84,11 +84,12 @@ func main() {
 		fail("boom-msg", fmt.Errorf("grpc-message did not round-trip: %q", st.Message()))
 	}
 
-	// status-code table -> code:5 maps to NotFound
-	_, err = c.Get(ctx, &kv.GetRequest{Key: "code:5"})
-	st2, _ := status.FromError(err)
-	if st2.Code() != codes.NotFound {
-		fail("code:5", fmt.Errorf("want NotFound, got %v", st2.Code()))
+	for n := 1; n <= 16; n++ {
+		_, err = c.Get(ctx, &kv.GetRequest{Key: fmt.Sprintf("code:%d", n)})
+		st, _ := status.FromError(err)
+		if st.Code() != codes.Code(n) || st.Message() != fmt.Sprintf("status 🚀 %d", n) {
+			fail("status-table", fmt.Errorf("code %d: %v", n, err))
+		}
 	}
 
 	// metadata echo -> leading header AND trailer both survive
@@ -127,7 +128,7 @@ func main() {
 		}
 		vals = append(vals, string(resp.Value))
 	}
-	if len(vals) != 3 || vals[0] != "v-k1" || vals[2] != "v-k3" {
+	if len(vals) != 3 || vals[0] != "v-k1" || vals[1] != "v-k2" || vals[2] != "v-k3" {
 		fail("scan-stream", fmt.Errorf("expected [v-k1 v-k2 v-k3], got %v", vals))
 	}
 
@@ -147,6 +148,13 @@ func main() {
 	}
 	if pmr.Written != 4 {
 		fail("putmany-count", fmt.Errorf("expected written=4, got %d", pmr.Written))
+	}
+
+	for _, k := range []string{"c1", "c2", "c3", "c4"} {
+		r, err := c.Get(ctx, &kv.GetRequest{Key: k})
+		if err != nil || !r.GetFound() || string(r.GetValue()) != "s-"+k {
+			fail("putmany-readback", fmt.Errorf("%s: %v, %v", k, r, err))
+		}
 	}
 
 	fmt.Println("GRPC-GO -> V GrpcServer INTEROP OK (unary + server-streaming + client-streaming)")

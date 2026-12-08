@@ -6,21 +6,21 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# shellcheck source=interop/script_helpers.sh
+. ./script_helpers.sh
+ADDR="${ADDR:-$(loopback_addr)}"
+require_free "$ADDR"
 command -v go >/dev/null || { echo "go toolchain required"; exit 1; }
 
-# shellcheck source=certs.sh
+# shellcheck source=interop/certs.sh
 . ./certs.sh
 ensure_certs
 
-(cd goserver && go build -o kvserver .)
+(cd goserver && go build -o "$tmp/kvserver" .)
 
-./goserver/kvserver -addr 127.0.0.1:50051 -cert certs/server.crt -key certs/server.key &
+"$tmp/kvserver" -addr "$ADDR" -cert "$tmp/certs/server.crt" -key "$tmp/certs/server.key" &
 SRV=$!
-trap 'kill $SRV 2>/dev/null || true' EXIT
 
-for _ in $(seq 1 50); do
-  if (exec 3<>/dev/tcp/127.0.0.1/50051) 2>/dev/null; then exec 3>&-; break; fi
-  sleep 0.1
-done
+wait_server "$ADDR"
 
-v run vclient https://localhost:50051 certs/server.crt
+"$V" run vclient "https://localhost:${ADDR##*:}" "$tmp/certs/server.crt"

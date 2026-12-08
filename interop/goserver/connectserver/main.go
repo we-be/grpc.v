@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,8 +69,47 @@ func (s *server) Put(_ context.Context, req *connect.Request[pb.PutRequest]) (*c
 	return connect.NewResponse(&pb.PutResponse{Replaced: existed}), nil
 }
 
+func (s *server) Scan(ctx context.Context, req *connect.Request[pb.GetRequest], stream *connect.ServerStream[pb.GetResponse]) error {
+	s.mu.Lock()
+	var keys []string
+	for k := range s.store {
+		if strings.HasPrefix(k, req.Msg.Key) {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var out []*pb.GetResponse
+	for _, k := range keys {
+		out = append(out, &pb.GetResponse{Found: true, Value: s.store[k]})
+	}
+	s.mu.Unlock()
+	for _, resp := range out {
+		if err := stream.Send(resp); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *server) PutMany(ctx context.Context, stream *connect.ClientStream[pb.PutRequest]) (*connect.Response[pb.PutManyResponse], error) {
+	var count int32
+	for stream.Receive() {
+		if count >= 1000 {
+			return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("test stream limit"))
+		}
+		if _, err := s.Put(ctx, connect.NewRequest(stream.Msg())); err != nil {
+			return nil, err
+		}
+		count++
+	}
+	if err := stream.Err(); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&pb.PutManyResponse{Written: count}), nil
+}
+
 func main() {
-	addr := flag.String("addr", ":50053", "listen address")
+	addr := flag.String("addr", "127.0.0.1:50053", "listen address")
 	cert := flag.String("cert", "certs/server.crt", "TLS certificate")
 	key := flag.String("key", "certs/server.key", "TLS key")
 	flag.Parse()

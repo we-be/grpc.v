@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -115,6 +116,7 @@ func run(client kvconnect.KVClient, label string) {
 	die(!errors.As(err, &ce), "%s detail not a connect error: %v", label, err)
 	die(len(ce.Details()) != 1, "%s detail count: %d", label, len(ce.Details()))
 	die(ce.Details()[0].Type() != "test.Detail", "%s detail type: %q", label, ce.Details()[0].Type())
+	die(!bytes.Equal(ce.Details()[0].Bytes(), []byte{1, 2, 3, 4}), "%s detail bytes: %x", label, ce.Details()[0].Bytes())
 
 	fmt.Printf("connect %s codec OK\n", label)
 }
@@ -130,14 +132,6 @@ func rawErrorStatus(base string) {
 		die(err != nil, "raw post code:%d: %v", n, err)
 		got := resp.StatusCode
 		resp.Body.Close()
-		// V's http.Server can't emit 499: status_from_int maps 499 to
-		// Unassigned (the 452..499 range shadows client_closed_request), so the
-		// server coerces cancelled to 500. Upstream V bug; accept either until
-		// it lands. Every other code must be exact.
-		if connect.Code(n) == connect.CodeCanceled {
-			die(got != 499 && got != 500, "code:%d raw HTTP status %d, want 499 or (pre-fix) 500", n, got)
-			continue
-		}
 		die(got != wantHTTP[connect.Code(n)], "code:%d raw HTTP status %d, want %d", n, got, wantHTTP[connect.Code(n)])
 	}
 	fmt.Println("connect raw HTTP status table OK")
@@ -145,7 +139,7 @@ func rawErrorStatus(base string) {
 
 func main() {
 	base := os.Args[1]
-	run(kvconnect.NewKVClient(http.DefaultClient, base), "proto")
-	run(kvconnect.NewKVClient(http.DefaultClient, base, connect.WithProtoJSON()), "json")
+	run(kvconnect.NewKVClient(&http.Client{Timeout: 10 * time.Second}, base), "proto")
+	run(kvconnect.NewKVClient(&http.Client{Timeout: 10 * time.Second}, base, connect.WithProtoJSON()), "json")
 	rawErrorStatus(base)
 }
