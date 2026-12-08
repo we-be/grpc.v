@@ -14,11 +14,12 @@ pub type CallOption = fn (mut c CallConfig)
 // may repeat), mirroring the server's ServerContext.
 pub struct CallConfig {
 pub mut:
-	timeout   time.Duration       // deadline for the call; 0 = transport default
-	metadata  map[string][]string // request headers (metadata) sent with the call
-	ca_file   string              // PEM CA certificate(s) trusted in place of the system store
-	cert_file string              // PEM client certificate, for servers that require mutual TLS
-	key_file  string              // PEM private key for cert_file
+	timeout     time.Duration       // deadline for the call; 0 = none unless timeout_set
+	timeout_set bool                // timeout() was applied, so a timeout <= 0 has already passed
+	metadata    map[string][]string // request headers (metadata) sent with the call
+	ca_file     string              // PEM CA certificate(s) trusted in place of the system store
+	cert_file   string              // PEM client certificate, for servers that require mutual TLS
+	key_file    string              // PEM private key for cert_file
 	// max_receive_bytes caps the response body, checked as it arrives; 0 = no limit
 	max_receive_bytes int = default_max_receive_bytes
 }
@@ -27,10 +28,13 @@ pub mut:
 const default_max_receive_bytes = int(max_frame_len) + frame_header_len
 
 // timeout sets a deadline: a `grpc-timeout` header for the server plus a
-// matching client-side read/write timeout, surfaced as `deadline_exceeded`.
+// matching client-side bound on the whole call, surfaced as
+// `deadline_exceeded`. A deadline of zero or less has already passed, so the
+// call fails that way without being sent.
 pub fn timeout(d time.Duration) CallOption {
 	return fn [d] (mut c CallConfig) {
 		c.timeout = d
+		c.timeout_set = true
 	}
 }
 
@@ -108,7 +112,8 @@ pub:
 
 // encode_grpc_timeout renders a duration as a grpc-timeout value: the finest
 // unit whose integer value fits the spec's 8-digit maximum, so short deadlines
-// keep full precision and long ones still fit.
+// keep full precision and long ones still fit. Coarser units round up, as
+// grpc-go does, so the server's deadline never fires before the client's.
 fn encode_grpc_timeout(d time.Duration) string {
 	if d <= 0 {
 		return '0n'
@@ -117,21 +122,26 @@ fn encode_grpc_timeout(d time.Duration) string {
 	if ns <= 99_999_999 {
 		return '${ns}n'
 	}
-	us := ns / 1_000
+	us := ceil_div(ns, 1_000)
 	if us <= 99_999_999 {
 		return '${us}u'
 	}
-	ms := ns / 1_000_000
+	ms := ceil_div(ns, 1_000_000)
 	if ms <= 99_999_999 {
 		return '${ms}m'
 	}
-	secs := ns / 1_000_000_000
+	secs := ceil_div(ns, 1_000_000_000)
 	if secs <= 99_999_999 {
 		return '${secs}S'
 	}
-	mins := secs / 60
+	mins := ceil_div(secs, 60)
 	if mins <= 99_999_999 {
 		return '${mins}M'
 	}
-	return '${mins / 60}H'
+	return '${ceil_div(mins, 60)}H'
+}
+
+// ceil_div divides positive a by b, rounding up without overflowing near max_i64.
+fn ceil_div(a i64, b i64) i64 {
+	return a / b + if a % b != 0 { 1 } else { 0 }
 }

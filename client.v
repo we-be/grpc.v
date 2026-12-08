@@ -83,6 +83,15 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 		}
 	}
 	cfg := c.call_config(opts)
+	// a propagated deadline that has already passed must not turn into none
+	if cfg.timeout_set && cfg.timeout <= 0 {
+		return StatusError{
+			status: Status{
+				code:    .deadline_exceeded
+				message: 'deadline already passed'
+			}
+		}
+	}
 	mut h := http.new_header()
 	h.add(.content_type, 'application/grpc+proto')
 	h.add_custom('te', 'trailers')!

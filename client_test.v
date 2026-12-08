@@ -478,3 +478,24 @@ fn test_grpc_status_beats_http_status() {
 	})
 	expect_status(503, bad, [], .unknown, '')
 }
+
+fn test_expired_deadline_not_sent() {
+	p := grpc_ok_peer(true)
+	mut s := serve(p, true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	for d in [time.Duration(0), -time.second] {
+		if _ := c.unary('/t.T/M', 'ping'.bytes(), timeout(d)) {
+			assert false, 'expired deadline ${d} sent'
+		} else {
+			assert err is StatusError
+			assert (err as StatusError).status.code == .deadline_exceeded
+		}
+	}
+	assert p.hits.len == 0
+}

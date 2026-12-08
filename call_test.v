@@ -73,3 +73,8 @@ fn test_response_metadata_lowercased_and_merged() {
 		'x-trace': ['a', 'b']
 	}
 }
+
+fn test_grpc_timeout_rounds_up() {
+	// truncating would let the server's deadline fire before the client's
+	assert encode_grpc_timeout(time.second + 1) == '1000001u'
+}
