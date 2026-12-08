@@ -39,7 +39,7 @@ one is tested against; older stubs must be regenerated.
 
 ```sh
 git clone --branch v1.5.0 https://github.com/we-be/protobuf.v ~/.vmodules/protobuf
-git clone --branch v0.5.1 https://github.com/we-be/grpc.v ~/.vmodules/grpc
+git clone --branch v0.5.2 https://github.com/we-be/grpc.v ~/.vmodules/grpc
 ```
 
 ```proto

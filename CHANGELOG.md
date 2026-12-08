@@ -13,7 +13,7 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
-## [Unreleased]
+## [0.5.2] - 2026-12-08
 
 ### Added
 - **The client returns typed error details.** A failed call's
