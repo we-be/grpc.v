@@ -153,3 +153,13 @@ fn test_dispatch_survives_malformed_bodies() {
 		svc.call('/registry.Registry/Put', .json, b, mut ctx) or {}
 	}
 }
+
+fn test_store_limits_roots() ! {
+	mut s := Store{}
+	mut ctx := grpc.ServerContext{}
+	for i in 0 .. 256 {
+		s.put(mut ctx, PutRequest{ root: Node{ name: 'root${i}' } })!
+	}
+	s.put(mut ctx, PutRequest{ root: Node{ name: 'overflow' } }) or { return }
+	assert false
+}
