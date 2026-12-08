@@ -13,6 +13,14 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
+## [0.5.1] - 2026-12-07
+
+### Changed
+- **Requires protobuf.v 1.5.0; regenerate stubs.** The committed stubs are
+  regenerated with it: decoding a message is 10 to 17 % faster (a repeated
+  field reserves its run of elements in one allocation, and a string map key
+  is no longer allocated twice). Nothing in grpc.v's own API changed.
+
 ## [0.5.0] - 2026-12-07
 
 Hardening release: the fixes from a full review of 0.4.0 (client, both

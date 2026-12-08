@@ -32,14 +32,14 @@ grpc.v needs **V 0.5.3**: [`.v-version`](.v-version) holds that release's
 commit, which is what CI builds via [`.github/setup-v.sh`](.github/setup-v.sh).
 Earlier V lacks the HTTP/2 response trailers, h2c and bounded request parsing
 the servers rely on. Messages and stubs come from
-[protobuf.v](https://github.com/we-be/protobuf.v) **1.4.0**, the release this
+[protobuf.v](https://github.com/we-be/protobuf.v) **1.5.0**, the release this
 one is tested against; older stubs must be regenerated.
 
 ## Setup
 
 ```sh
-git clone --branch v1.4.0 https://github.com/we-be/protobuf.v ~/.vmodules/protobuf
-git clone --branch v0.5.0 https://github.com/we-be/grpc.v ~/.vmodules/grpc
+git clone --branch v1.5.0 https://github.com/we-be/protobuf.v ~/.vmodules/protobuf
+git clone --branch v0.5.1 https://github.com/we-be/grpc.v ~/.vmodules/grpc
 ```
 
 ```proto

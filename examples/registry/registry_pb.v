@@ -238,7 +238,7 @@ fn (mut m Node) pb_merge(buf []u8, depth int) ! {
 						match mf {
 							1 {
 								if mw == .len_delim {
-									mk = sub.read_string()!
+									mk = sub.read_string_view()!
 									continue
 								}
 							}
@@ -282,6 +282,13 @@ fn (mut m Node) pb_merge(buf []u8, depth int) ! {
 			}
 			7 {
 				if wt == .len_delim {
+					if m.children.len == m.children.cap {
+						if m.children.cap == 0 {
+							m.children = []Node{cap: d.run_len(7)}
+						} else {
+							m.children.ensure_cap(m.children.len + d.run_len(7))
+						}
+					}
 					mut children_v := Node{}
 					children_v.pb_merge(d.read_view()!, depth + 1)!
 					m.children << children_v

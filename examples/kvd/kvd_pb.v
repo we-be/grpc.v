@@ -1168,6 +1168,13 @@ fn (mut m RangeResponse) pb_merge(buf []u8, depth int) ! {
 		match field {
 			1 {
 				if wt == .len_delim {
+					if m.kvs.len == m.kvs.cap {
+						if m.kvs.cap == 0 {
+							m.kvs = []KeyValue{cap: d.run_len(1)}
+						} else {
+							m.kvs.ensure_cap(m.kvs.len + d.run_len(1))
+						}
+					}
 					mut kvs_v := KeyValue{}
 					kvs_v.pb_merge(d.read_view()!, depth + 1)!
 					m.kvs << kvs_v

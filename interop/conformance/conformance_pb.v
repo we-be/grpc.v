@@ -407,6 +407,13 @@ fn (mut m UnaryResponseDefinition) pb_merge(buf []u8, depth int) ! {
 		match field {
 			1 {
 				if wt == .len_delim {
+					if m.response_headers.len == m.response_headers.cap {
+						if m.response_headers.cap == 0 {
+							m.response_headers = []Header{cap: d.run_len(1)}
+						} else {
+							m.response_headers.ensure_cap(m.response_headers.len + d.run_len(1))
+						}
+					}
 					mut response_headers_v := Header{}
 					response_headers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.response_headers << response_headers_v
@@ -438,6 +445,13 @@ fn (mut m UnaryResponseDefinition) pb_merge(buf []u8, depth int) ! {
 			}
 			4 {
 				if wt == .len_delim {
+					if m.response_trailers.len == m.response_trailers.cap {
+						if m.response_trailers.cap == 0 {
+							m.response_trailers = []Header{cap: d.run_len(4)}
+						} else {
+							m.response_trailers.ensure_cap(m.response_trailers.len + d.run_len(4))
+						}
+					}
 					mut response_trailers_v := Header{}
 					response_trailers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.response_trailers << response_trailers_v
@@ -755,6 +769,13 @@ fn (mut m StreamResponseDefinition) pb_merge(buf []u8, depth int) ! {
 		match field {
 			1 {
 				if wt == .len_delim {
+					if m.response_headers.len == m.response_headers.cap {
+						if m.response_headers.cap == 0 {
+							m.response_headers = []Header{cap: d.run_len(1)}
+						} else {
+							m.response_headers.ensure_cap(m.response_headers.len + d.run_len(1))
+						}
+					}
 					mut response_headers_v := Header{}
 					response_headers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.response_headers << response_headers_v
@@ -763,6 +784,13 @@ fn (mut m StreamResponseDefinition) pb_merge(buf []u8, depth int) ! {
 			}
 			2 {
 				if wt == .len_delim {
+					if m.response_data.len == m.response_data.cap {
+						if m.response_data.cap == 0 {
+							m.response_data = [][]u8{cap: d.run_len(2)}
+						} else {
+							m.response_data.ensure_cap(m.response_data.len + d.run_len(2))
+						}
+					}
 					m.response_data << d.read_bytes()!
 					continue
 				}
@@ -783,6 +811,13 @@ fn (mut m StreamResponseDefinition) pb_merge(buf []u8, depth int) ! {
 			}
 			5 {
 				if wt == .len_delim {
+					if m.response_trailers.len == m.response_trailers.cap {
+						if m.response_trailers.cap == 0 {
+							m.response_trailers = []Header{cap: d.run_len(5)}
+						} else {
+							m.response_trailers.ensure_cap(m.response_trailers.len + d.run_len(5))
+						}
+					}
 					mut response_trailers_v := Header{}
 					response_trailers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.response_trailers << response_trailers_v
@@ -3089,6 +3124,13 @@ fn (mut m ConformancePayload_RequestInfo) pb_merge(buf []u8, depth int) ! {
 		match field {
 			1 {
 				if wt == .len_delim {
+					if m.request_headers.len == m.request_headers.cap {
+						if m.request_headers.cap == 0 {
+							m.request_headers = []Header{cap: d.run_len(1)}
+						} else {
+							m.request_headers.ensure_cap(m.request_headers.len + d.run_len(1))
+						}
+					}
 					mut request_headers_v := Header{}
 					request_headers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.request_headers << request_headers_v
@@ -3103,6 +3145,13 @@ fn (mut m ConformancePayload_RequestInfo) pb_merge(buf []u8, depth int) ! {
 			}
 			3 {
 				if wt == .len_delim {
+					if m.requests.len == m.requests.cap {
+						if m.requests.cap == 0 {
+							m.requests = []GoogleProtobuf_Any{cap: d.run_len(3)}
+						} else {
+							m.requests.ensure_cap(m.requests.len + d.run_len(3))
+						}
+					}
 					mut requests_v := GoogleProtobuf_Any{}
 					requests_v.pb_merge(d.read_view()!, depth + 1)!
 					m.requests << requests_v
@@ -3308,6 +3357,13 @@ fn (mut m ConformancePayload_ConnectGetInfo) pb_merge(buf []u8, depth int) ! {
 		match field {
 			1 {
 				if wt == .len_delim {
+					if m.query_params.len == m.query_params.cap {
+						if m.query_params.cap == 0 {
+							m.query_params = []Header{cap: d.run_len(1)}
+						} else {
+							m.query_params.ensure_cap(m.query_params.len + d.run_len(1))
+						}
+					}
 					mut query_params_v := Header{}
 					query_params_v.pb_merge(d.read_view()!, depth + 1)!
 					m.query_params << query_params_v
@@ -3495,6 +3551,13 @@ fn (mut m Error_) pb_merge(buf []u8, depth int) ! {
 			}
 			3 {
 				if wt == .len_delim {
+					if m.details.len == m.details.cap {
+						if m.details.cap == 0 {
+							m.details = []GoogleProtobuf_Any{cap: d.run_len(3)}
+						} else {
+							m.details.ensure_cap(m.details.len + d.run_len(3))
+						}
+					}
 					mut details_v := GoogleProtobuf_Any{}
 					details_v.pb_merge(d.read_view()!, depth + 1)!
 					m.details << details_v
@@ -3674,6 +3737,13 @@ fn (mut m Header) pb_merge(buf []u8, depth int) ! {
 			}
 			2 {
 				if wt == .len_delim {
+					if m.value.len == m.value.cap {
+						if m.value.cap == 0 {
+							m.value = []string{cap: d.run_len(2)}
+						} else {
+							m.value.ensure_cap(m.value.len + d.run_len(2))
+						}
+					}
 					m.value << d.read_string()!
 					continue
 				}
@@ -3958,6 +4028,13 @@ fn (mut m RawHTTPRequest) pb_merge(buf []u8, depth int) ! {
 			}
 			3 {
 				if wt == .len_delim {
+					if m.headers.len == m.headers.cap {
+						if m.headers.cap == 0 {
+							m.headers = []Header{cap: d.run_len(3)}
+						} else {
+							m.headers.ensure_cap(m.headers.len + d.run_len(3))
+						}
+					}
 					mut headers_v := Header{}
 					headers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.headers << headers_v
@@ -3966,6 +4043,13 @@ fn (mut m RawHTTPRequest) pb_merge(buf []u8, depth int) ! {
 			}
 			4 {
 				if wt == .len_delim {
+					if m.raw_query_params.len == m.raw_query_params.cap {
+						if m.raw_query_params.cap == 0 {
+							m.raw_query_params = []Header{cap: d.run_len(4)}
+						} else {
+							m.raw_query_params.ensure_cap(m.raw_query_params.len + d.run_len(4))
+						}
+					}
 					mut raw_query_params_v := Header{}
 					raw_query_params_v.pb_merge(d.read_view()!, depth + 1)!
 					m.raw_query_params << raw_query_params_v
@@ -3974,6 +4058,13 @@ fn (mut m RawHTTPRequest) pb_merge(buf []u8, depth int) ! {
 			}
 			5 {
 				if wt == .len_delim {
+					if m.encoded_query_params.len == m.encoded_query_params.cap {
+						if m.encoded_query_params.cap == 0 {
+							m.encoded_query_params = []RawHTTPRequest_EncodedQueryParam{cap: d.run_len(5)}
+						} else {
+							m.encoded_query_params.ensure_cap(m.encoded_query_params.len + d.run_len(5))
+						}
+					}
 					mut encoded_query_params_v := RawHTTPRequest_EncodedQueryParam{}
 					encoded_query_params_v.pb_merge(d.read_view()!, depth + 1)!
 					m.encoded_query_params << encoded_query_params_v
@@ -4762,6 +4853,13 @@ fn (mut m StreamContents) pb_merge(buf []u8, depth int) ! {
 		match field {
 			1 {
 				if wt == .len_delim {
+					if m.items.len == m.items.cap {
+						if m.items.cap == 0 {
+							m.items = []StreamContents_StreamItem{cap: d.run_len(1)}
+						} else {
+							m.items.ensure_cap(m.items.len + d.run_len(1))
+						}
+					}
 					mut items_v := StreamContents_StreamItem{}
 					items_v.pb_merge(d.read_view()!, depth + 1)!
 					m.items << items_v
@@ -5209,6 +5307,13 @@ fn (mut m RawHTTPResponse) pb_merge(buf []u8, depth int) ! {
 			}
 			2 {
 				if wt == .len_delim {
+					if m.headers.len == m.headers.cap {
+						if m.headers.cap == 0 {
+							m.headers = []Header{cap: d.run_len(2)}
+						} else {
+							m.headers.ensure_cap(m.headers.len + d.run_len(2))
+						}
+					}
 					mut headers_v := Header{}
 					headers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.headers << headers_v
@@ -5247,6 +5352,13 @@ fn (mut m RawHTTPResponse) pb_merge(buf []u8, depth int) ! {
 			}
 			5 {
 				if wt == .len_delim {
+					if m.trailers.len == m.trailers.cap {
+						if m.trailers.cap == 0 {
+							m.trailers = []Header{cap: d.run_len(5)}
+						} else {
+							m.trailers.ensure_cap(m.trailers.len + d.run_len(5))
+						}
+					}
 					mut trailers_v := Header{}
 					trailers_v.pb_merge(d.read_view()!, depth + 1)!
 					m.trailers << trailers_v
@@ -5510,6 +5622,13 @@ fn (mut m Config) pb_merge(buf []u8, depth int) ! {
 			}
 			2 {
 				if wt == .len_delim {
+					if m.include_cases.len == m.include_cases.cap {
+						if m.include_cases.cap == 0 {
+							m.include_cases = []ConfigCase{cap: d.run_len(2)}
+						} else {
+							m.include_cases.ensure_cap(m.include_cases.len + d.run_len(2))
+						}
+					}
 					mut include_cases_v := ConfigCase{}
 					include_cases_v.pb_merge(d.read_view()!, depth + 1)!
 					m.include_cases << include_cases_v
@@ -5518,6 +5637,13 @@ fn (mut m Config) pb_merge(buf []u8, depth int) ! {
 			}
 			3 {
 				if wt == .len_delim {
+					if m.exclude_cases.len == m.exclude_cases.cap {
+						if m.exclude_cases.cap == 0 {
+							m.exclude_cases = []ConfigCase{cap: d.run_len(3)}
+						} else {
+							m.exclude_cases.ensure_cap(m.exclude_cases.len + d.run_len(3))
+						}
+					}
 					mut exclude_cases_v := ConfigCase{}
 					exclude_cases_v.pb_merge(d.read_view()!, depth + 1)!
 					m.exclude_cases << exclude_cases_v
@@ -5830,6 +5956,11 @@ fn (mut m Features) pb_merge(buf []u8, depth int) ! {
 					mut sub := protobuf.Decoder{
 						buf: d.read_view()!
 					}
+					if m.versions.cap == 0 {
+						m.versions = []HTTPVersion{cap: protobuf.varint_count(sub.buf)}
+					} else {
+						m.versions.ensure_cap(m.versions.len + protobuf.varint_count(sub.buf))
+					}
 					for sub.more() {
 						m.versions << unsafe { HTTPVersion(sub.read_int32()!) }
 					}
@@ -5844,6 +5975,11 @@ fn (mut m Features) pb_merge(buf []u8, depth int) ! {
 				if wt == .len_delim {
 					mut sub := protobuf.Decoder{
 						buf: d.read_view()!
+					}
+					if m.protocols.cap == 0 {
+						m.protocols = []Protocol{cap: protobuf.varint_count(sub.buf)}
+					} else {
+						m.protocols.ensure_cap(m.protocols.len + protobuf.varint_count(sub.buf))
 					}
 					for sub.more() {
 						m.protocols << unsafe { Protocol(sub.read_int32()!) }
@@ -5860,6 +5996,11 @@ fn (mut m Features) pb_merge(buf []u8, depth int) ! {
 					mut sub := protobuf.Decoder{
 						buf: d.read_view()!
 					}
+					if m.codecs.cap == 0 {
+						m.codecs = []Codec{cap: protobuf.varint_count(sub.buf)}
+					} else {
+						m.codecs.ensure_cap(m.codecs.len + protobuf.varint_count(sub.buf))
+					}
 					for sub.more() {
 						m.codecs << unsafe { Codec(sub.read_int32()!) }
 					}
@@ -5875,6 +6016,11 @@ fn (mut m Features) pb_merge(buf []u8, depth int) ! {
 					mut sub := protobuf.Decoder{
 						buf: d.read_view()!
 					}
+					if m.compressions.cap == 0 {
+						m.compressions = []Compression{cap: protobuf.varint_count(sub.buf)}
+					} else {
+						m.compressions.ensure_cap(m.compressions.len + protobuf.varint_count(sub.buf))
+					}
 					for sub.more() {
 						m.compressions << unsafe { Compression(sub.read_int32()!) }
 					}
@@ -5889,6 +6035,11 @@ fn (mut m Features) pb_merge(buf []u8, depth int) ! {
 				if wt == .len_delim {
 					mut sub := protobuf.Decoder{
 						buf: d.read_view()!
+					}
+					if m.stream_types.cap == 0 {
+						m.stream_types = []StreamType{cap: protobuf.varint_count(sub.buf)}
+					} else {
+						m.stream_types.ensure_cap(m.stream_types.len + protobuf.varint_count(sub.buf))
 					}
 					for sub.more() {
 						m.stream_types << unsafe { StreamType(sub.read_int32()!) }
