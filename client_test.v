@@ -415,3 +415,17 @@ fn test_deadline_bounds_whole_call() {
 	}
 	assert time.since(start) < 2 * time.second
 }
+
+fn test_metadata_cannot_override_authority() {
+	p := grpc_ok_peer(true)
+	mut s := serve(p, true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: s.url
+		options:  [ca_file(trusted_ca())]
+	}
+	c.unary('/t.T/M', 'ping'.bytes(), header('host', 'evil.example')) or { panic(err) }
+	assert <-p.hits == s.url.all_after('https://')
+}

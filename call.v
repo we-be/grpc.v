@@ -35,7 +35,8 @@ pub fn timeout(d time.Duration) CallOption {
 }
 
 // header appends one request header (metadata entry) to the call; calling it
-// again with the same key adds another value rather than replacing.
+// again with the same key adds another value rather than replacing. Keys the
+// transport owns (host, content-length, te, grpc-timeout, ...) are dropped.
 pub fn header(key string, value string) CallOption {
 	return fn [key, value] (mut c CallConfig) {
 		c.metadata[key] << value
