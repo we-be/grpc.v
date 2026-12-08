@@ -537,3 +537,7 @@ fn test_server_deadline_parsing_is_bounded_and_visible_to_handlers() {
 		assert false
 	}
 }
+
+fn test_error_text_preserves_valid_whitespace() {
+	assert safe_status_message('line\r\n\t☻') == 'line\r\n\t☻'
+}

@@ -137,7 +137,7 @@ fn safe_status_message(message string) string {
 	mut i := 0
 	for i < message.len {
 		mut r, size := utf8.decode_rune_at(message, i)
-		if (r < 0x20 && r !in [`\t`, `\n`]) || r == 0x7f { r = 0xfffd }
+		if (r < 0x20 && r !in [`\t`, `\n`, `\r`]) || r == 0x7f { r = 0xfffd }
 		encoded := r.str()
 		if out.len + encoded.len > 8192 { break }
 		out << encoded.bytes()
