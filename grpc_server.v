@@ -13,9 +13,9 @@ import protobuf
 // the terminal status in HTTP/2 trailers. Both drive the same generated
 // Service dispatch, so one service is served over either transport unchanged.
 //
-// Unary only: V's net.http Handler is one-request/one-response — exactly a
-// unary RPC, but it cannot express streaming (that needs an upstream
-// streaming-handler API).
+// Unary and buffered streaming: V's net.http Handler is one-request/
+// one-response, so a stream rides as several frames in one body. Incremental
+// and bidirectional streaming need an upstream streaming-handler API.
 
 const grpc_content_type = 'application/grpc+proto'
 

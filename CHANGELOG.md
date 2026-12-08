@@ -13,7 +13,98 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-07
+
+Hardening release: the fixes from a full review of 0.4.0 (client, both
+servers, examples, CI). Defaults changed in ways callers will notice; read
+**Changed**. Requires V 0.5.3 and protobuf.v 1.4.0: **regenerate stubs**.
+
+### Security
+- **The client validates the server certificate.** `net.http`'s defaults
+  were left in place, so no certificate was ever checked. New options
+  `grpc.ca_file` (a private CA or self-signed certificate) and
+  `grpc.client_cert` (mutual TLS); `Client.options` applies options to every
+  call.
+- **The client follows no redirect and sends a call once.** A 3xx used to be
+  followed with the body and metadata, and a failed call was resent up to
+  five times after the server had run it.
+- **An `http://` `base_url` is refused, and so is a reply that is not
+  HTTP/2.** Cleartext sent the call as HTTP/1.1, and an HTTP/1.1 answer could
+  read as a gRPC success.
+- **A method path cannot re-point the call** (`@host/...`), and call
+  metadata cannot set `host`, framing headers, `grpc-` control keys or
+  pseudo-headers.
+- **Responses are capped while they arrive** (`grpc.max_receive_bytes`,
+  default one maximum-size message), a content-encoded reply is refused, and
+  inflation is capped: a compressed bomb no longer fills memory.
+- **Exactly one `grpc-status` is required**; a leading `0` no longer masks
+  the trailer's failure.
+- **The client's deadline bounds the whole call**, connect and TLS handshake
+  included, not just idle time between frames.
+- **Text from a peer is cleaned** before it lands in a `StatusError`:
+  control bytes and invalid UTF-8 become U+FFFD.
+- **Both servers cap a request message at 4 MiB by default**
+  (`max_receive_bytes`), `ConnectServer` refuses an oversized body before
+  reading it, a frame count is bounded (`grpc.max_frames`), and `GrpcServer`
+  no longer serves HTTP/1.1 (505), which had no body cap.
+- **A handler panic is answered `internal`** instead of taking the process
+  down.
+- **Generated decoders are bounded**: with protobuf.v 1.4.0, deep nesting is
+  an error instead of a stack overflow, repeated message fields merge in
+  linear time, and nested `Any` JSON is depth-limited.
+- **`ConnectServer` checks the `Host` header.** Bound to loopback it answers
+  only local names (421 otherwise), which closes DNS rebinding from a
+  browser; `allowed_hosts` lists others.
+- **Handlers cannot set transport or protocol headers**, and `ctx.peer` comes
+  from the socket, not from a header a client can send.
+- **Error messages sent to a peer are bounded** (8 KiB) and kept valid
+  UTF-8, so a reflected message cannot break the status encoding.
+- **The examples lock their stores, cap what they retain, and listen on
+  127.0.0.1** by default.
+
+### Added
+- **Server deadlines.** `grpc-timeout` and `connect-timeout-ms` become
+  `ctx.deadline`, with `ctx.remaining_timeout()`, `ctx.deadline_exceeded()`
+  and `ctx.check_deadline()!`. An expired request is not dispatched
+  (Connect: HTTP 504) and a late result is `deadline_exceeded`; a running
+  handler is not interrupted.
+- **Transport settings on both servers**: read, write, accept and
+  TLS-handshake timeouts, worker count, keep-alive requests, with V's
+  defaults.
+- **TLS on `ConnectServer`** (`cert`, `cert_key`).
+- **`ctx.peer` and `ctx.authority`.**
+- **The conformance suite runs in client mode** against `Client`
+  (`interop/conformance/client_run.sh`): 45 of 101, every gap listed with
+  its reason.
+
+### Changed
+- **Self-signed and private-CA servers need `grpc.ca_file`**, since the
+  client now validates.
+- **`grpc-status` wins over the HTTP status**; the HTTP mapping is used only
+  when there is no `grpc-status`.
+- **`Reply.metadata` keys are lower-cased and merged**, and transport and
+  `grpc-` headers are no longer in it.
+- **`grpc.timeout(d)` with `d <= 0` fails `deadline_exceeded` unsent** (it
+  meant no deadline). `grpc-timeout` rounds up.
+- **Every failed call returns a `StatusError`**: a bad frame is `internal`,
+  an oversized one `resource_exhausted`, refused metadata `internal`.
+- **A unary reply with no or several messages is `unimplemented`** (was
+  `internal`), a compressed reply is `internal` (was `unimplemented`), and a
+  reply in another gRPC codec (`application/grpc+json`) is refused.
+- **`max_receive_bytes` defaults to 4 MiB on both servers** (was unlimited);
+  set 0 for the old behaviour.
+- **A malformed Connect request body is `invalid_argument`** (was
+  `internal`), with regenerated stubs.
+- **`ConnectServer` is stricter about requests**: an unsupported
+  `connect-protocol-version` or charset, a media type that only shares a
+  prefix, and a non-POST method (now with `Allow: POST`) are refused.
+- **An oversized frame is `resource_exhausted`** on the server (was
+  `internal`).
+- **Connect conformance is 81 of 88** on V 0.5.3, whose HTTP/1.1 server
+  rejects chunked request bodies before dispatch; the 7 cases are listed in
+  `interop/conformance/known_failing.txt`. gRPC stays 64 of 64.
+- **CI pins everything it builds from**: V and its bootstrap by commit,
+  protobuf.v and leveldb by commit, actions by SHA, Go tools by version.
 
 ### Removed
 - **`percent_encode` and `percent_decode` are no longer public.** They are

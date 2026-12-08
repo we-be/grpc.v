@@ -53,8 +53,7 @@ fn test_percent_decode() {
 }
 
 fn test_percent_roundtrip() {
-	inputs := ['', 'hello world', 'a%b%%c', 'tab\tnl\n', 'café ☃ résumé', '100% sure',
-		'\x00\x01\x1f\x7f\x80\xfe\xff']
+	inputs := ['', 'hello world', 'a%b%%c', 'tab\tnl\n', 'café ☃ résumé', '100% sure', '\x00\x01\x1f\x7f\x80\xfe\xff']
 	for s in inputs {
 		assert percent_decode(percent_encode(s)) == s
 	}

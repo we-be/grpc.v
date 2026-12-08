@@ -56,11 +56,14 @@ jobs:
           mkdir -p ~/.vmodules
           ln -s "$PWD" ~/.vmodules/grpc
           git init ~/.vmodules/protobuf
-          git -C ~/.vmodules/protobuf fetch --depth 1 https://github.com/we-be/protobuf.v 946aa099ae1c5a2a6e5714f3d4c826d2be703dc9 # main after the 2026-12 review fixes; a tag once 1.4.0 is cut
+          git -C ~/.vmodules/protobuf fetch --depth 1 https://github.com/we-be/protobuf.v 190468b4ae182dd848409f9c6c8db1d7394073f4 # 1.4.0
           git -C ~/.vmodules/protobuf checkout --detach FETCH_HEAD
           git init ~/.vmodules/leveldb
           git -C ~/.vmodules/leveldb fetch --depth 1 https://github.com/vlang/leveldb 625ef9f279246409dcaf934f523c75d1eb895663 # v0.1.1
           git -C ~/.vmodules/leveldb checkout --detach FETCH_HEAD
+
+      - name: Formatting
+        run: v fmt -verify .
 
       # committed *_pb.v/*_grpc.v must match current vpbgen output
       - name: Generated code up to date
@@ -103,6 +106,12 @@ jobs:
       - name: Conformance (official suite, Connect + gRPC)
         if: runner.os == 'Linux'
         run: ./interop/conformance/run.sh
+
+      # the same suite in client mode: its reference server vs grpc.Client
+      # over TLS and HTTP/2. Linux-only like the server run.
+      - name: Conformance (official suite, V client)
+        if: runner.os == 'Linux'
+        run: ./interop/conformance/client_run.sh
 
       # native gRPC: a real grpc-go client vs the V GrpcServer over cleartext
       # h2c (unary + buffered server-streaming). Linux-only, matching the

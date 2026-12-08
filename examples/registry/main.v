@@ -1,11 +1,12 @@
-// registry: a Connect server storing a tree of service nodes in memory.
-// The point of this example is breadth — it exercises protobuf.v's WKTs,
-// maps, Any, an allow_alias enum, and both flavors of recursion through a
-// single generated service. registry_test.v drives the same handler.
+// registry: a native gRPC server (h2c) storing a tree of service nodes in
+// memory. The point of this example is breadth — it exercises protobuf.v's
+// WKTs, maps, Any, an allow_alias enum, and both flavors of recursion through
+// a single generated service. registry_test.v drives the same handler.
 //
-//   v run examples/registry            # serves on :8383
-//   curl -X POST localhost:8383/registry.Registry/Get \
-//        -H 'content-type: application/json' -d '{"path":"db"}'
+//   v run examples/registry            # serves on 127.0.0.1:8383
+//
+// Any gRPC client reaches it over cleartext HTTP/2 (grpc-go with insecure
+// credentials, grpcurl -plaintext); curl and JSON need a ConnectServer.
 module main
 
 import os

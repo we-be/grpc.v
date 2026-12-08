@@ -45,11 +45,18 @@ grpc.v stays **0.x** until Gate 4; until then the V API may break in a minor.
 
 ## Gate 3 — conformance & interop breadth (open)
 
-- [x] official conformance suite, Connect vs `ConnectServer`: 88/88
+- [ ] official conformance suite, Connect vs `ConnectServer`: 81/88 on V
+  0.5.3 (was 88/88). Its HTTP/1.1 server rejects chunked request bodies
+  before dispatch; the 7 cases come back when it reads them.
 - [x] official conformance suite, gRPC over h2c vs `GrpcServer`: 64/64
 - [x] the V client vs grpc-go and vs connect-go, the full status-code table,
   deadlines end to end, large and binary payloads
 - [x] a real grpc-go client vs `GrpcServer` (unary + buffered streaming)
+- [ ] official conformance suite in client mode vs `Client`: 45/101. Open,
+  in `interop/conformance/known_failing_client.txt`: decoding
+  `grpc-status-details-bin`, response metadata on a `StatusError`,
+  cancellation, and telling headers from trailers (upstream: V's HTTP/2
+  client merges them).
 - [ ] the conformance and native-server interop legs on macOS. They run on
   Linux only: on macos/arm64, V's `http.Server` corrupted request bytes under
   its request loop. Re-check at each V re-pin; turn them on when it passes.
