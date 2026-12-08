@@ -333,7 +333,7 @@ fn test_http1_body_limits_reject_declared_length_before_reading() {
 	for size in ['65', '2147483647'] {
 		mut cs := ConnectServer{
 			addr:                 '127.0.0.1:0'
-			max_receive_bytes:    64
+			max_receive_bytes:    32
 			worker_num:           1
 			show_startup_message: false
 		}

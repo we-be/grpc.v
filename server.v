@@ -86,17 +86,20 @@ pub mut:
 	max_json_structurals int = 65536
 	cert                 string
 	cert_key             string
-	// max_receive_bytes bounds allocation before reading an HTTP/1 body.
-	// 0 disables this limit.
-	max_receive_bytes       int           = 4 * 1024 * 1024
-	read_timeout            time.Duration = 5 * time.second
-	read_header_timeout     time.Duration = 5 * time.second
-	write_timeout           time.Duration = 5 * time.second
-	accept_timeout          time.Duration = time.second
-	tls_handshake_timeout   time.Duration = 5 * time.second
+	// max_receive_bytes caps a request message: a larger body is rejected
+	// with resource_exhausted before any handler runs. The transport refuses
+	// a body over twice this size with 413 before allocating it. 0 leaves
+	// only V's own 8 MiB body cap.
+	max_receive_bytes int = 4 * 1024 * 1024
+	// transport limits, handed to http.Server; the defaults are V's own
+	read_timeout            time.Duration = 30 * time.second
+	read_header_timeout     time.Duration = http.default_http1_request_head_timeout
+	write_timeout           time.Duration = 30 * time.second
+	accept_timeout          time.Duration = 30 * time.second
+	tls_handshake_timeout   time.Duration = 30 * time.second
 	worker_num              int           = runtime.nr_jobs()
-	pool_channel_slots      int           = 64
-	max_keep_alive_requests int           = 10
+	pool_channel_slots      int           = 1024
+	max_keep_alive_requests int           = 100
 	in_memory_verification  bool
 	show_startup_message    bool                 = true
 	on_running              fn (mut http.Server) = unsafe { nil }
@@ -138,7 +141,7 @@ pub fn (mut s ConnectServer) http_server() !&http.Server {
 		max_keep_alive_requests:     s.max_keep_alive_requests
 		show_startup_message:        s.show_startup_message
 		on_running:                  s.on_running
-		max_http1_request_body_size: s.max_receive_bytes
+		max_http1_request_body_size: connect_body_cap(s.max_receive_bytes)
 	}
 	// V's TLS listener binds internally; an early return is reported by listen_and_serve.
 	if s.cert == '' {
@@ -149,6 +152,16 @@ pub fn (mut s ConnectServer) http_server() !&http.Server {
 		srv.handler = s
 	}
 	return srv
+}
+
+// The transport cap sits above the message limit, so a body just over the
+// limit still gets a Connect resource_exhausted error; anything far larger
+// is refused before it is allocated.
+fn connect_body_cap(limit int) int {
+	if limit <= 0 {
+		return http.default_max_http1_request_body_size
+	}
+	return if limit > max_int / 2 { max_int } else { 2 * limit }
 }
 
 // handle implements http.Handler; exposed so tests can drive it without

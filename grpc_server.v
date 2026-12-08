@@ -42,15 +42,16 @@ pub mut:
 	cert_key string
 	// max_receive_bytes caps each message; 0 disables the application limit.
 	// V's HTTP/2 transport still caps the entire framed body at 8 MiB.
-	max_receive_bytes       int           = 4 * 1024 * 1024
-	read_timeout            time.Duration = 5 * time.second
-	read_header_timeout     time.Duration = 5 * time.second
-	write_timeout           time.Duration = 5 * time.second
-	accept_timeout          time.Duration = time.second
-	tls_handshake_timeout   time.Duration = 5 * time.second
+	max_receive_bytes int = 4 * 1024 * 1024
+	// transport limits, handed to http.Server; the defaults are V's own
+	read_timeout            time.Duration = 30 * time.second
+	read_header_timeout     time.Duration = http.default_http1_request_head_timeout
+	write_timeout           time.Duration = 30 * time.second
+	accept_timeout          time.Duration = 30 * time.second
+	tls_handshake_timeout   time.Duration = 30 * time.second
 	worker_num              int           = runtime.nr_jobs()
-	pool_channel_slots      int           = 64
-	max_keep_alive_requests int           = 10
+	pool_channel_slots      int           = 1024
+	max_keep_alive_requests int           = 100
 	in_memory_verification  bool
 	show_startup_message    bool                 = true
 	on_running              fn (mut http.Server) = unsafe { nil }
