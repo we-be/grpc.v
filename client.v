@@ -285,13 +285,17 @@ fn response_metadata(h http.Header) map[string][]string {
 }
 
 // parse_response is the shared response contract, testable without a server:
-// validate the HTTP status, content-type, and grpc-status (a non-OK status is a
-// StatusError with the percent-decoded grpc-message), then return the response
-// message payloads the body carried: all of them when max_msgs is 0, else at
-// most max_msgs + 1, enough to tell too many. The h2 layer merges response
-// trailers into the header set, so grpc-status is readable here either way.
+// validate the grpc-status (the HTTP status only when there is none) and the
+// content-type (a non-OK status is a StatusError with the percent-decoded
+// grpc-message), then return the response message payloads the body carried:
+// all of them when max_msgs is 0, else at most max_msgs + 1, enough to tell
+// too many. The h2 layer merges response trailers into the header set, so
+// grpc-status is readable here either way.
 fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]u8 {
-	if status_code != 200 {
+	// the HTTP status speaks only for a reply without grpc-status (a proxy's
+	// error page); a present grpc-status, even a malformed one, wins
+	statuses := h.custom_values('grpc-status')
+	if statuses.len == 0 && status_code != 200 {
 		return StatusError{
 			status: Status{
 				code:    code_from_http(status_code)
@@ -321,7 +325,6 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 	}
 	// net.http merges leading headers and trailers, headers first: a leading
 	// grpc-status: 0 would otherwise mask the trailer's real outcome
-	statuses := h.custom_values('grpc-status')
 	if statuses.len == 0 {
 		return StatusError{
 			status: Status{

@@ -464,3 +464,17 @@ fn test_peer_text_sanitized() {
 	msg := transport_error(error('peer said \x1b[2J'), false).status.message
 	assert !msg.contains('\x1b')
 }
+
+fn test_grpc_status_beats_http_status() {
+	// the HTTP status maps only a reply that carries no grpc-status
+	h := hdr({
+		'content-type': 'application/grpc+proto'
+		'grpc-status':  '7'
+	})
+	expect_status(503, h, [], .permission_denied, '')
+	bad := hdr({
+		'content-type': 'application/grpc+proto'
+		'grpc-status':  'abc'
+	})
+	expect_status(503, bad, [], .unknown, '')
+}
