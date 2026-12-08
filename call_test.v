@@ -63,3 +63,13 @@ fn test_transport_error_maps_deadline_vs_unavailable() {
 	assert transport_error(error('connection refused'), false).status.code == .unavailable
 	assert transport_error(error('connection refused'), true).status.code == .deadline_exceeded
 }
+
+fn test_response_metadata_lowercased_and_merged() {
+	mut h := http.new_header()
+	for kv in ['X-Trace: a', 'x-trace: b', 'content-length: 5', 'grpc-encoding: identity', 'trailer: x'] {
+		h.add_custom(kv.all_before(':'), kv.all_after(': ')) or { panic(err) }
+	}
+	assert response_metadata(h) == {
+		'x-trace': ['a', 'b']
+	}
+}

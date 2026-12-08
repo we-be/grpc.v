@@ -81,8 +81,8 @@ pub fn max_receive_bytes(n int) CallOption {
 
 // Reply pairs a decoded unary response with the server's response metadata.
 // V's HTTP/2 layer merges response headers and trailers into one set, so
-// `metadata` holds both, minus the gRPC control headers the client consumes.
-// Keys may repeat, so values are ordered lists.
+// `metadata` holds both, minus the transport and gRPC control headers. Keys are
+// lower-cased and may repeat, so values are ordered lists.
 pub struct Reply[T] {
 pub:
 	msg      T

@@ -267,18 +267,18 @@ fn transport_error(err IError, deadline_hit bool) StatusError {
 	}
 }
 
-// response_metadata collects response headers/trailers, minus the gRPC control
-// headers the client consumes itself, so callers see only application metadata.
+// response_metadata collects response headers/trailers under lower-cased keys,
+// every spelling of a name merged into one entry, minus what the transport and
+// the protocol own, so callers see only application metadata.
 fn response_metadata(h http.Header) map[string][]string {
-	skip := ['grpc-status', 'grpc-message', 'content-type', 'te']
 	mut m := map[string][]string{}
-	for k in h.keys() {
-		if k.to_lower() in skip {
+	for k in h.unique_keys() {
+		if reserved_metadata(k) {
 			continue
 		}
 		vals := h.custom_values(k, exact: false)
 		if vals.len > 0 {
-			m[k] = vals
+			m[k.to_lower()] = vals
 		}
 	}
 	return m
