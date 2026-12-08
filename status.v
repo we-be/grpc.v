@@ -119,3 +119,11 @@ fn percent_encode(s string) string {
 fn hex_digit(n u8) u8 {
 	return if n < 10 { `0` + n } else { `A` + (n - 10) }
 }
+
+// An error cannot represent a successful RPC with its response missing.
+fn normalize_error_status(s Status) Status {
+	return Status{
+		...s
+		code: if s.code == .ok { Code.unknown } else { s.code }
+	}
+}

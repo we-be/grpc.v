@@ -326,3 +326,28 @@ fn test_grpc_oversized_frame_is_resource_exhausted() {
 	]))
 	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '8'
 }
+
+fn test_grpc_response_metadata_cannot_override_transport() {
+	mut ctx := ServerContext{}
+	for k in ['grpc-status', 'grpc-message', 'grpc-status-details-bin', 'content-type', 'grpc-encoding',
+		'grpc-accept-encoding', ':authority', 'content-length', 'connection'] {
+		ctx.set_header(k, 'bad')
+		ctx.set_trailer(k, 'bad')
+	}
+	resp := grpc_error(Status{ code: .not_found }, ctx)
+	assert resp.header.keys() == ['Content-Type']
+	assert resp.trailers.custom_values('grpc-status') == ['5']
+	assert resp.trailers.keys().len == 1
+}
+
+fn test_binary_metadata_is_encoded_and_decoded() {
+	mut ctx := ServerContext{}
+	ctx.set_header('x-bin', '\x00\xff')
+	ctx.set_trailer('y-bin', '\x00\xff')
+	resp := grpc_ok([[]u8{}], ctx)
+	assert (resp.header.get_custom('x-bin') or { '' }) == 'AP8'
+	assert (resp.trailers.get_custom('y-bin') or { '' }) == 'AP8'
+	mut h := http.new_header()
+	h.add_custom('x-bin', 'AP8=,YQ')!
+	assert request_metadata(h)['x-bin'] == ['\x00\xff', 'a']
+}

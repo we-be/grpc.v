@@ -234,7 +234,8 @@ fn grpc_ok(replies [][]u8, ctx ServerContext) http.Response {
 // grpc_error sends a Trailers-Only response: no body, so V's h2 server folds
 // the status into a single HEADERS block — also the shape gRPC uses when a call
 // fails before producing a message.
-fn grpc_error(status Status, ctx ServerContext) http.Response {
+fn grpc_error(raw Status, ctx ServerContext) http.Response {
+	status := normalize_error_status(raw)
 	mut resp := http.Response{
 		status_code: 200
 	}
@@ -286,8 +287,9 @@ fn encode_bin_header(b []u8) string {
 // leading response metadata rides as ordinary headers; repeated values repeat.
 fn apply_leading(mut resp http.Response, ctx ServerContext) {
 	for k, vals in ctx.resp_headers {
+		if reserved_metadata(k) { continue }
 		for v in vals {
-			resp.header.add_custom(k, v) or {}
+			resp.header.add_custom(k, metadata_value(k, v)) or {}
 		}
 	}
 }
@@ -295,8 +297,9 @@ fn apply_leading(mut resp http.Response, ctx ServerContext) {
 // trailing response metadata joins grpc-status/grpc-message in the trailers.
 fn apply_trailing(mut trailers http.Header, ctx ServerContext) {
 	for k, vals in ctx.resp_trailers {
+		if reserved_metadata(k) { continue }
 		for v in vals {
-			trailers.add_custom(k, v) or {}
+			trailers.add_custom(k, metadata_value(k, v)) or {}
 		}
 	}
 }

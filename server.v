@@ -206,8 +206,22 @@ fn receive_limit_message(size int, limit int) string {
 // metadata, preserving repeated values in order.
 fn request_metadata(h http.Header) map[string][]string {
 	mut m := map[string][]string{}
-	for k in h.keys() {
-		m[k.to_lower()] = h.custom_values(k, exact: true)
+	for k in h.unique_keys() {
+		key := k.to_lower()
+		vals := h.custom_values(k, exact: false)
+		if key.ends_with('-bin') {
+			mut decoded := []string{}
+			for value in vals {
+				for part in value.split(',') {
+					mut padded := part.trim_space()
+					for padded.len % 4 != 0 { padded += '=' }
+					decoded << base64.decode_str(padded)
+				}
+			}
+			m[key] = decoded
+		} else {
+			m[key] = vals
+		}
 	}
 	return m
 }
@@ -217,13 +231,19 @@ fn request_metadata(h http.Header) map[string][]string {
 // per the Connect unary protocol. Repeated values become repeated headers.
 fn apply_metadata(mut resp http.Response, ctx ServerContext) {
 	for k, vals in ctx.resp_headers {
+		if reserved_metadata(k) || k.starts_with('trailer-') || k.starts_with('connect-') {
+			continue
+		}
 		for v in vals {
-			resp.header.add_custom(k, v) or {}
+			resp.header.add_custom(k, metadata_value(k, v)) or {}
 		}
 	}
 	for k, vals in ctx.resp_trailers {
+		if reserved_metadata(k) || k.starts_with('connect-') || k.starts_with('trailer-connect-') {
+			continue
+		}
 		for v in vals {
-			resp.header.add_custom('trailer-${k}', v) or {}
+			resp.header.add_custom('trailer-${k}', metadata_value(k, v)) or {}
 		}
 	}
 }
@@ -259,7 +279,8 @@ fn connect_http_status(c Code) int {
 // connect_error renders a Status as a Connect error response: the JSON error
 // body (code, message, and any typed details base64-encoded) with the spec
 // HTTP status, plus the handler's response metadata.
-fn connect_error(status Status, ctx ServerContext) http.Response {
+fn connect_error(raw Status, ctx ServerContext) http.Response {
+	status := normalize_error_status(raw)
 	mut obj := {
 		'code':    json2.Any(connect_code_name(status.code))
 		'message': json2.Any(status.message)
@@ -301,4 +322,24 @@ fn plain_response(status int, msg string) http.Response {
 	resp.header.add(.content_type, 'text/plain')
 	resp.header.add(.content_length, msg.len.str())
 	return resp
+}
+
+// Transport and status fields must have exactly one authoritative producer.
+fn reserved_metadata(key string) bool {
+	return key.starts_with(':') || key.starts_with('grpc-') || key in [
+		'content-length',
+		'content-type',
+		'content-encoding',
+		'transfer-encoding',
+		'connection',
+		'keep-alive',
+		'upgrade',
+		'te',
+		'trailer',
+		'host',
+	]
+}
+
+fn metadata_value(key string, value string) string {
+	return if key.ends_with('-bin') { encode_bin_header(value.bytes()) } else { value }
 }

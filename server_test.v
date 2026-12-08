@@ -356,3 +356,30 @@ fn test_connect_tls_configuration_is_forwarded_and_requires_a_pair() {
 		assert false
 	}
 }
+
+fn test_request_metadata_preserves_mixed_case_values() {
+	mut h := http.new_header()
+	h.add_custom('X-Tok', 'a')!
+	h.add_custom('x-tok', 'b')!
+	assert request_metadata(h)['x-tok'] == ['a', 'b']
+}
+
+fn test_connect_response_metadata_cannot_change_framing() {
+	mut ctx := ServerContext{}
+	for k in ['content-length', 'content-type', 'transfer-encoding', 'connection', 'trailer-x',
+		'connect-protocol-version'] {
+		ctx.set_header(k, 'bad')
+		ctx.set_trailer(k, 'bad')
+	}
+	mut resp := http.Response{}
+	apply_metadata(mut resp, ctx)
+	assert resp.header.keys() == ['trailer-trailer-x']
+}
+
+fn test_handler_error_with_ok_status_is_unknown() {
+	status := Status{ code: .ok }
+	cs := connect_error(status, ServerContext{})
+	assert cs.body.contains('"code":"unknown"')
+	gs := grpc_error(status, ServerContext{})
+	assert (gs.trailers.get_custom('grpc-status') or { '' }) == '2'
+}
