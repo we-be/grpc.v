@@ -22,12 +22,20 @@ fn test_decode_frame_fuzz_never_panics() {
 	mut r := Rng{
 		s: 0xC0FFEE123
 	}
-	for _ in 0 .. 50000 {
+	mut round_trips := 0
+	for iter in 0 .. 50000 {
 		// small buffers hit the header/length-boundary logic hardest
 		n := int(r.next() % 40)
 		mut buf := []u8{len: n}
 		for i in 0 .. n {
 			buf[i] = u8(r.next())
+		}
+		// every other buffer gets a well-formed header whose length fits:
+		// random bytes almost never hold a whole frame
+		if iter % 2 == 0 && n >= frame_header_len {
+			buf[0] = u8(r.next() % 2)
+			buf[1], buf[2], buf[3] = 0, 0, 0
+			buf[4] = u8(r.next() % u64(n - frame_header_len + 1))
 		}
 		frame, consumed := decode_frame(buf) or {
 			// an error is fine; a second call on hostile input must also not panic
@@ -41,8 +49,10 @@ fn test_decode_frame_fuzz_never_panics() {
 		assert consumed >= frame_header_len
 		assert consumed <= buf.len
 		assert encode_frame(frame.payload, frame.compressed) == buf[..consumed]
+		round_trips++
 		decode_frames(buf) or {}
 	}
+	assert round_trips > 0, 'no generated buffer held a whole frame'
 }
 
 fn test_decode_frame_adversarial_cases() {
