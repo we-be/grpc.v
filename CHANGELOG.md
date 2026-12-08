@@ -13,6 +13,17 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
+## [Unreleased]
+
+### Added
+- **The client returns typed error details.** A failed call's
+  `StatusError.status.details` now holds what the server sent in
+  `grpc-status-details-bin` (base64 of a `google.rpc.Status`, padded or not),
+  so the details `GrpcServer` writes reach a caller of `Client`. grpc-status
+  and grpc-message still decide the outcome: a trailer that is repeated,
+  malformed, longer than 64 KiB, or that carries another status code is
+  ignored. Client conformance goes from 45 to 79 of 101.
+
 ## [0.5.1] - 2026-12-07
 
 ### Changed

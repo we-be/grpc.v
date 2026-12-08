@@ -2,11 +2,13 @@
 # The runner REQUIRES these to fail (and fails if one starts passing), so this
 # doubles as a to-do list: delete a line the day we fix it.
 
-# Every error the reference server returns carries a RequestInfo in
-# grpc-status-details-bin, which the client does not decode (error-with-*
-# cases also need metadata on a StatusError, unicode-error-message also hits
-# the control-character scrub of grpc-message).
-Errors/**
+# A StatusError carries no response headers or trailers, and a failed
+# server stream returns none of the messages that came before the error.
+# unicode-error-message hits the control-character scrub of grpc-message.
+Errors/**/error-with-metadata
+Errors/**/server-stream/error-with-no-responses
+Errors/**/server-stream/error-with-responses
+Errors/**/unary/unicode-error-message
 Duplicate Metadata/**/client-stream/error
 Duplicate Metadata/**/server-stream/error-with-no-responses
 Duplicate Metadata/**/server-stream/error-with-responses

@@ -1,6 +1,7 @@
 module grpc
 
 import compress.gzip
+import encoding.base64
 import encoding.utf8
 import net
 import net.http
@@ -463,6 +464,75 @@ fn test_peer_text_sanitized() {
 	}
 	msg := transport_error(error('peer said \x1b[2J'), false).status.message
 	assert !msg.contains('\x1b')
+}
+
+fn failed_with_details_bin(bin string) Status {
+	h := hdr({
+		'content-type':            'application/grpc+proto'
+		'grpc-status':             '9'
+		'grpc-message':            'no'
+		'grpc-status-details-bin': bin
+	})
+	if _ := parse_unary_response(200, h, []) {
+		assert false, 'error status read as OK'
+	} else {
+		return (err as StatusError).status
+	}
+	return Status{}
+}
+
+fn test_error_details_reach_the_caller() {
+	// what GrpcServer writes comes back as it was given, padded or not
+	st := Status{
+		code:    .failed_precondition
+		message: 'no'
+		details: [
+			ErrorDetail{
+				type_name: 'google.rpc.ErrorInfo'
+				value:     [u8(1), 2, 3]
+			},
+			ErrorDetail{
+				type_name: 'example.com/my.Detail'
+			},
+		]
+	}
+	for bin in [encode_bin_header(encode_rpc_status(st)), base64.encode(encode_rpc_status(st))] {
+		got := failed_with_details_bin(bin)
+		assert got.code == st.code && got.message == st.message
+		assert got.details == st.details, bin
+	}
+}
+
+fn test_bad_error_details_are_dropped() {
+	// the trailers alone decide the outcome; details that cannot be trusted are left out
+	good := encode_bin_header(encode_rpc_status(Status{
+		code:    .failed_precondition
+		details: [ErrorDetail{
+			type_name: 'a.B'
+			value:     [u8(7)]
+		}]
+	}))
+	other_status := encode_bin_header(encode_rpc_status(Status{
+		code:    .not_found
+		details: [ErrorDetail{
+			type_name: 'a.B'
+		}]
+	}))
+	assert failed_with_details_bin(good).details.len == 1
+	for bin in ['!!!', good + ',' + good, good[..good.len - 2], other_status,
+		'A'.repeat(max_details_bin + 4)] {
+		got := failed_with_details_bin(bin)
+		assert got.code == .failed_precondition && got.message == 'no', bin#[..40]
+		assert got.details.len == 0, bin#[..40]
+	}
+	// a type name is peer text
+	esc := failed_with_details_bin(encode_bin_header(encode_rpc_status(Status{
+		code:    .failed_precondition
+		details: [ErrorDetail{
+			type_name: 'a.B\x1b[2J'
+		}]
+	})))
+	assert esc.details.len == 1 && !esc.details[0].type_name.contains('\x1b')
 }
 
 fn test_grpc_status_beats_http_status() {

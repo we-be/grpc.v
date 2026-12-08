@@ -99,7 +99,8 @@ println(reply.msg.text)
 Every call returns `grpc.Reply[T]{ msg, metadata }`. Per-call options compose:
 `client.say(req, grpc.timeout(d), grpc.header(k, v))`; `Client.options` holds
 options applied to every call. Every failed call returns a
-`grpc.StatusError`. The client speaks h2 over TLS only, so `base_url` must be
+`grpc.StatusError`; its `status.details` holds the typed error details the
+server sent. The client speaks h2 over TLS only, so `base_url` must be
 `https://`, and it validates the server certificate: `grpc.ca_file` trusts a
 private CA, `grpc.client_cert` presents a client certificate.
 
@@ -223,7 +224,7 @@ CI runs six live interop suites against reference implementations on every push:
 | [`interop/connect_grpc_run.sh`](interop) | the same client assertions vs a connect-go server over TLS/h2 |
 | [`interop/connect_run.sh`](interop) | connect-go clients vs the V `ConnectServer`, both codecs |
 | [`interop/conformance/run.sh`](interop/conformance) | the official Connect conformance suite in server mode: gRPC over h2c vs `GrpcServer` (64/64) and Connect vs `ConnectServer` (81/88; the other 7 send chunked request bodies, which V 0.5.3's HTTP/1.1 server rejects) |
-| [`interop/conformance/client_run.sh`](interop/conformance) | the same suite in client mode vs the V `Client` over TLS/h2: 45 of 101, the gaps listed with reasons in [`known_failing_client.txt`](interop/conformance/known_failing_client.txt) (error details, metadata on errors, cancellation) |
+| [`interop/conformance/client_run.sh`](interop/conformance) | the same suite in client mode vs the V `Client` over TLS/h2: 79 of 101, the gaps listed with reasons in [`known_failing_client.txt`](interop/conformance/known_failing_client.txt) (metadata on errors, cancellation) |
 
 Generated `*_pb.v`/`*_grpc.v` are checked in;
 [`interop/check_generated.sh`](interop) fails CI on drift.

@@ -1,6 +1,8 @@
 module grpc
 
+import encoding.base64
 import net.http
+import protobuf
 import time
 
 // Client speaks unary + buffered-streaming gRPC over V's stdlib HTTP client.
@@ -384,6 +386,7 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 			status: Status{
 				code:    code
 				message: printable_text(percent_decode(h.get_custom('grpc-message') or { '' }))
+				details: status_details(h, code)
 			}
 		}
 	}
@@ -414,6 +417,85 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 		off += n
 	}
 	return payloads
+}
+
+// max_details_bin is the longest grpc-status-details-bin trailer the client
+// decodes. Details ride in the headers, which gRPC peers keep to a few KiB.
+const max_details_bin = 64 * 1024
+
+// status_details reads a failed call's typed error details from the
+// grpc-status-details-bin trailer: base64, padded or not, of a
+// google.rpc.Status. grpc-status and grpc-message stay the outcome: a trailer
+// that is missing, repeated, oversized, malformed, or that speaks for another
+// status code gives no details, never a different error.
+fn status_details(h http.Header, code Code) []ErrorDetail {
+	vals := h.custom_values('grpc-status-details-bin')
+	if vals.len != 1 || vals[0].len > max_details_bin {
+		return []
+	}
+	raw := decode_bin_header(vals[0]) or { return [] }
+	return decode_rpc_status_details(raw, code) or { []ErrorDetail{} }
+}
+
+// decode_bin_header reads a `-bin` metadata value: standard base64, with or
+// without padding. V's decoder takes whole 4-character groups only and does
+// not report a bad character, so both are settled here.
+fn decode_bin_header(s string) ?[]u8 {
+	body := s.trim_right('=')
+	if body.len == 0 || s.len - body.len > 2 || body.len % 4 == 1 {
+		return none
+	}
+	for c in body {
+		if !c.is_alnum() && c != `+` && c != `/` {
+			return none
+		}
+	}
+	return base64.decode(body + '='.repeat((4 - body.len % 4) % 4))
+}
+
+// decode_rpc_status_details returns the details of an encoded
+// google.rpc.Status (field 3, repeated Any), provided its code (field 1) is
+// `code`. An Any's type_url loses the `type.googleapis.com/` prefix, the
+// reverse of encode_rpc_status; the name is peer text and is cleaned like a
+// status message.
+fn decode_rpc_status_details(b []u8, code Code) ![]ErrorDetail {
+	mut out := []ErrorDetail{}
+	mut said := 0
+	mut d := protobuf.Decoder{
+		buf: b
+	}
+	for d.more() {
+		field, wt := d.read_tag()!
+		if field == 1 && wt == .varint {
+			said = d.read_int32()!
+		} else if field == 3 && wt == .len_delim {
+			mut a := protobuf.Decoder{
+				buf: d.read_view()!
+			}
+			mut type_url := ''
+			mut value := []u8{}
+			for a.more() {
+				f, awt := a.read_tag()!
+				if f == 1 && awt == .len_delim {
+					type_url = a.read_string()!
+				} else if f == 2 && awt == .len_delim {
+					value = a.read_bytes()!
+				} else {
+					a.skip(awt)!
+				}
+			}
+			out << ErrorDetail{
+				type_name: printable_text(type_url.trim_string_left('type.googleapis.com/'))
+				value:     value
+			}
+		} else {
+			d.skip(wt)!
+		}
+	}
+	if said != int(code) {
+		return error('grpc-status-details-bin is for status ${said}')
+	}
+	return out
 }
 
 // metadata_error reports a request header net.http refuses (a bad name, CR or
