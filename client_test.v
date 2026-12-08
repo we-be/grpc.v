@@ -387,3 +387,10 @@ fn test_response_capped_while_receiving() {
 		assert (err as StatusError).status.code == .resource_exhausted
 	}
 }
+
+fn test_grpc_status_must_be_single() {
+	// a leading grpc-status: 0 must not mask the trailer's failure
+	mut h := hdr(ok_hdr)
+	h.add_custom('grpc-status', '13') or { panic(err) }
+	expect_status(200, h, encode_frame('a'.bytes(), false), .internal, '')
+}

@@ -258,7 +258,10 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 			}
 		}
 	}
-	gs := h.get_custom('grpc-status') or {
+	// net.http merges leading headers and trailers, headers first: a leading
+	// grpc-status: 0 would otherwise mask the trailer's real outcome
+	statuses := h.custom_values('grpc-status')
+	if statuses.len == 0 {
 		return StatusError{
 			status: Status{
 				code:    .unknown
@@ -266,6 +269,15 @@ fn parse_response(status_code int, h http.Header, body []u8, max_msgs int) ![][]
 			}
 		}
 	}
+	if statuses.len > 1 || h.custom_values('grpc-message').len > 1 {
+		return StatusError{
+			status: Status{
+				code:    .internal
+				message: 'more than one grpc-status or grpc-message'
+			}
+		}
+	}
+	gs := statuses[0]
 	// .int() parses garbage as 0, which would read as OK — reject first
 	if gs.len == 0 || !gs.bytes().all(it >= `0` && it <= `9`) {
 		return StatusError{
