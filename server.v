@@ -151,6 +151,21 @@ pub fn (mut s ConnectServer) http_server() !&http.Server {
 // handle implements http.Handler; exposed so tests can drive it without
 // sockets
 pub fn (mut s ConnectServer) handle(req http.Request) http.Response {
+	mut resp := http.Response{}
+	s.handle_protected(req, mut resp)
+	return resp
+}
+
+fn (mut s ConnectServer) handle_protected(req http.Request, mut resp http.Response) {
+	defer {
+		if _ := recover() {
+			resp = connect_error_response(.internal, 'handler panic', ServerContext{})
+		}
+	}
+	resp = s.handle_request(req)
+}
+
+fn (mut s ConnectServer) handle_request(req http.Request) http.Response {
 	if !s.accepts_host(req.host) {
 		return plain_response(421, 'unrecognized authority')
 	}

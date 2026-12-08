@@ -13,6 +13,7 @@ mut:
 fn (mut s FakeService) call(path string, codec Codec, body []u8, mut ctx ServerContext) !([]u8, bool) {
 	s.last_codec = codec
 	match path {
+		'/t.Echo/Panic' { panic('handler panic') }
 		'/t.Echo/Do' {
 			return body, true
 		}
@@ -493,4 +494,12 @@ fn test_connect_errors_have_bounded_valid_text() {
 	unsupported := post(mut s, '/t.Echo/Do', 'text/html', '')
 	assert (unsupported.header.get(.x_content_type_options) or { '' }) == 'nosniff'
 	assert !unsupported.body.contains('text/html')
+}
+
+fn test_connect_handler_panic_is_internal() {
+	mut s := server()
+	resp := post(mut s, '/t.Echo/Panic', 'application/proto', '')
+	assert resp.status_code == 500
+	assert resp.body.contains('"code":"internal"')
+	assert post(mut s, '/t.Echo/Do', 'application/proto', 'ok').status_code == 200
 }

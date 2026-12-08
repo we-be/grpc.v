@@ -14,6 +14,7 @@ struct EchoSvc {}
 
 fn (mut e EchoSvc) grpc_call(path string, reqs [][]u8, mut ctx ServerContext) !([][]u8, bool) {
 	match path {
+		'/echo.Echo/Panic' { panic('handler panic') }
 		'/echo.Echo/Ok' {
 			ctx.set_header('x-lead', 'L')
 			ctx.set_trailer('x-trail', 'T')
@@ -393,4 +394,11 @@ fn test_grpc_detail_type_url_is_not_prefixed_twice() {
 			d.skip(wt)!
 		}
 	}
+}
+
+fn test_grpc_handler_panic_is_internal() {
+	mut s := new_test_server()
+	resp := s.handle(grpc_request('/echo.Echo/Panic', []u8{}))
+	assert (resp.trailers.get_custom('grpc-status') or { '' }) == '13'
+	assert s.handle(grpc_request('/echo.Echo/Ok', []u8{})).body.len == frame_header_len
 }

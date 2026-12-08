@@ -25,7 +25,8 @@ const grpc_transport_body_limit = 8 * 1024 * 1024
 // (alongside Service, the Connect one): a list of request message payloads in,
 // a list of response message payloads out — so one call covers unary (one in,
 // one out), server-streaming (one in, many out), and client-streaming (many in,
-// one out). found=false means the path belongs to another mounted service.
+// one out). reqs may be empty; dispatch must validate cardinality.
+// found=false means the path belongs to another mounted service.
 pub interface GrpcService {
 mut:
 	grpc_call(path string, reqs [][]u8, mut ctx ServerContext) !([][]u8, bool)
@@ -120,6 +121,21 @@ pub fn (mut s GrpcServer) handle(req http.Request) http.Response {
 	if req.version != .v2_0 {
 		return plain_response(505, 'gRPC requires HTTP/2')
 	}
+	mut resp := http.Response{}
+	s.handle_protected(req, mut resp)
+	return resp
+}
+
+fn (mut s GrpcServer) handle_protected(req http.Request, mut resp http.Response) {
+	defer {
+		if _ := recover() {
+			resp = grpc_error(Status{ code: .internal, message: 'handler panic' }, ServerContext{})
+		}
+	}
+	resp = s.handle_request(req)
+}
+
+fn (mut s GrpcServer) handle_request(req http.Request) http.Response {
 	mut ctx := server_context(req)
 	for host in req.header.values(.host) {
 		if req.host != '' && host.to_lower() != req.host.to_lower() {
