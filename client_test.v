@@ -429,3 +429,19 @@ fn test_metadata_cannot_override_authority() {
 	c.unary('/t.T/M', 'ping'.bytes(), header('host', 'evil.example')) or { panic(err) }
 	assert <-p.hits == s.url.all_after('https://')
 }
+
+fn test_path_cannot_change_origin() {
+	other := grpc_ok_peer(true)
+	mut s := serve(other, true, true)
+	defer {
+		s.stop()
+	}
+	mut c := Client{
+		base_url: 'https://127.0.0.1:${free_port()}'
+		options:  [ca_file(trusted_ca())]
+	}
+	if _ := c.unary('@${s.url.all_after('https://')}/t.T/M', 'ping'.bytes()) {
+		assert false, 'call went to another origin'
+	}
+	assert other.hits.len == 0
+}

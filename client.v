@@ -79,6 +79,16 @@ fn (mut c Client) do_call(path string, body []u8, opts ...CallOption) !(int, htt
 			}
 		}
 	}
+	// path is appended to base_url: without a leading '/' it would extend the
+	// authority ('@host:port/...' re-points the call), and '?' or '#' would end it
+	if !path.starts_with('/') || path.contains_any('?#') {
+		return StatusError{
+			status: Status{
+				code:    .invalid_argument
+				message: 'malformed method path'
+			}
+		}
+	}
 	cfg := c.call_config(opts)
 	mut h := http.new_header()
 	h.add(.content_type, 'application/grpc+proto')
