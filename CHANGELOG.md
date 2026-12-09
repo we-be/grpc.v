@@ -13,7 +13,10 @@ in any 0.x release. The native gRPC server landed in 0.3.0 and is proven
 against grpc-go and the official conformance suite's gRPC cases; 1.0 is the
 API freeze (roadmap: [ROADMAP.md](ROADMAP.md), from issue #1).
 
-## [Unreleased]
+## [0.5.3] - 2026-12-08
+
+The last release. V 0.5.3 and later ship `net.grpc` in the standard library;
+development of this library stops here.
 
 ### Changed
 - Built and tested against protobuf.v 1.5.1 (was 1.5.0). Its generator no longer

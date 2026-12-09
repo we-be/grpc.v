@@ -1,5 +1,12 @@
 # grpc.v
 
+> [!NOTE]
+> **This library is no longer developed.** V 0.5.3 and later ship a gRPC client
+> and server in the standard library (`net.grpc`), and new work belongs there.
+> What this library does that the standard one does not yet is being raised
+> upstream, one issue at a time. The code and the releases stay available; the
+> last release is 0.5.3.
+
 [![CI](https://github.com/we-be/grpc.v/actions/workflows/ci.yml/badge.svg)](https://github.com/we-be/grpc.v/actions/workflows/ci.yml)
 
 Native gRPC for V, with [Connect](https://connectrpc.com) for reach. Built on
@@ -39,7 +46,7 @@ one is tested against; older stubs must be regenerated.
 
 ```sh
 git clone --branch v1.5.1 https://github.com/we-be/protobuf.v ~/.vmodules/protobuf
-git clone --branch v0.5.2 https://github.com/we-be/grpc.v ~/.vmodules/grpc
+git clone --branch v0.5.3 https://github.com/we-be/grpc.v ~/.vmodules/grpc
 ```
 
 ```proto
